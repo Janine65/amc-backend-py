@@ -6,6 +6,8 @@ uvicorn[standard]==0.54.0
 pydantic==2.13.5
 pydantic-settings==2.15.0
 email-validator==2.3.0
+# Security floor for the transitive dependency of email-validator.
+dnspython>=2.9.2
 
 # ORM (SQLAlchemy 2.0 async + asyncpg) and migrations
 SQLAlchemy[asyncio]==2.1.1
@@ -30,13 +32,13 @@ openpyxl==3.1.5
 reportlab==5.0.1
 qrbill==1.2.0
 # svglib 2.x setzt neuere reportlab-Versionen voraus.
-svglib==2.2.0
+svglib==2.3.1
 Pillow==13.0.0
 
 # Email
 fastapi-mail==1.6.8
 aiosmtplib==5.1.3
-certifi>=2024.7.4
+certifi>=2026.10.18
 
 # .env loading
 python-dotenv==1.2.3

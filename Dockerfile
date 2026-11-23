@@ -16,7 +16,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN python -m venv /opt/venv
 
 COPY requirements.txt .
-RUN pip install -r requirements.txt
+RUN python -m pip install --upgrade "pip>=26.2" \
+    && python -m pip install -r requirements.txt
 
 # --- Stage 2: Runtime ---
 FROM python:3.13-slim-bookworm AS runtime

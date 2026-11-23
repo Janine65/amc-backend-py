@@ -20,14 +20,16 @@ konfiguriert (`autogenerate` ist deaktiviert; nur manuelle Revisionen).
 ```bash
 python3.13 -m venv .venv
 source .venv/bin/activate
+python -m pip install --upgrade "pip>=26.2"
 pip install -r requirements-dev.txt
 cp .env.example .env  # Werte ausfüllen
 ```
 
 Bei bestehenden Umgebungen nach dem Update `pip uninstall python-jose ecdsa` ausführen.
 Diese nicht mehr benötigten Pakete werden durch `pip install -r requirements-dev.txt`
-nicht automatisch entfernt. Bestehende HS256-Tokens bleiben mit demselben
-`JWT_SECRET` gültig.
+nicht automatisch entfernt. Eine neu erstellte `.venv` vermeidet auch
+zurückgebliebene transitive Abhängigkeiten wie `rsa` und `pyasn1`.
+Bestehende HS256-Tokens bleiben mit demselben `JWT_SECRET` gültig.
 
 Die JWT-Kompatibilitätstests benötigen keine Datenbankverbindung:
 
