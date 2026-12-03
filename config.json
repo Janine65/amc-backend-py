@@ -18,14 +18,14 @@
       "unsubscribe_secret": "${UNSUBSCRIBE_SECRET}",
       "JanineFranken": {
         "smtp": "smtppro.zoho.eu",
-        "smtp_port": 587,
+        "smtp_port": 465,
         "smtp_user": "kassier@automoto-sr.ch",
         "smtp_pwd_env": "SMTP_PWD_JANINEFRANKEN",
         "email_from": "Auto-Moto-Club Swissair - Kassier <kassier@automoto-sr.ch>"
       },
       "HansjoergDutler": {
         "smtp": "smtppro.zoho.eu",
-        "smtp_port": 587,
+        "smtp_port": 465,
         "smtp_user": "info@automoto-sr.ch",
         "smtp_pwd_env": "SMTP_PWD_HANSJOERGDUTLER",
         "email_from": "AutoMotoClub Swissair <info@automoto-sr.ch>"
