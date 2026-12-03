@@ -17,16 +17,16 @@
       "userEmail": "Janine Franken",
       "unsubscribe_secret": "${UNSUBSCRIBE_SECRET}",
       "JanineFranken": {
-        "smtp": "smtp-relay.brevo.com",
+        "smtp": "smtppro.zoho.eu",
         "smtp_port": 587,
-        "smtp_user": "c20a6e001@smtp-brevo.com",
+        "smtp_user": "kassier@automoto-sr.ch",
         "smtp_pwd_env": "SMTP_PWD_JANINEFRANKEN",
         "email_from": "Auto-Moto-Club Swissair - Kassier <kassier@automoto-sr.ch>"
       },
       "HansjoergDutler": {
-        "smtp": "smtp-relay.brevo.com",
+        "smtp": "smtppro.zoho.eu",
         "smtp_port": 587,
-        "smtp_user": "c20a6e001@smtp-brevo.com",
+        "smtp_user": "info@automoto-sr.ch",
         "smtp_pwd_env": "SMTP_PWD_HANSJOERGDUTLER",
         "email_from": "AutoMotoClub Swissair <info@automoto-sr.ch>"
       }
