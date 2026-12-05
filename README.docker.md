@@ -21,11 +21,13 @@ FastAPI-Backend der internen Vereinsverwaltung des Auto-Moto-Club Swissair (Mitg
 docker run -d --name amcbackend \
   -p 3001:3001 \
   --env-file .env-prod \
-  -v /pfad/zu/documents:/usr/src/app/dist/src/documents \
+  -v /pfad/zu/documents:/usr/src/app/documents \
   janine65/amcbackend:latest
 ```
 
-Health-/Info-Endpoint: `GET http://localhost:3001/` – Swagger-UI unter `/docs`.
+Health-Endpoint: `GET http://localhost:3001/health` – Swagger-UI unter `/api`.
+Das Image läuft als UID/GID `10001`. Eingebundene Verzeichnisse für Dokumente,
+Uploads, Exporte und Logs müssen für diese UID schreibbar sein.
 
 ## Umgebungsvariablen
 

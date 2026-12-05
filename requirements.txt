@@ -48,3 +48,8 @@ itsdangerous==2.2.0
 httpx==0.28.1
 maxminddb==3.2.0
 
+# Security floors for vulnerable transitive dependencies.
+msgpack>=1.2.3
+setuptools>=84.1.0
+urllib3>=2.8.0
+
