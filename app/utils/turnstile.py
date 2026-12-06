@@ -29,11 +29,19 @@ def get_turnstile_site_key() -> str:
     return _required_env("CLOUDFLARE_TURNSPIKE_SITEKEY")
 
 
-async def verify_turnstile(token: str | None, *, action: Literal["kontakt", "anmeldung"]) -> None:
+def get_login_site_key() -> str:
+    _required_env("CLOUDFLARE_LOGIN_SECRET")
+    _required_env("CLOUDFLARE_LOGIN_HOSTNAME")
+    return _required_env("CLOUDFLARE_LOGIN_SITEKEY")
+
+
+async def verify_turnstile(token: str | None, *, action: Literal["kontakt", "anmeldung", "login"]) -> None:
     if not token or not token.strip():
         raise HTTPException(status_code=400, detail="Bitte die Sicherheitsprüfung abschliessen.")
 
-    secret = _required_env("CLOUDFLARE_TURNSPIKE_SECRET")
+    secret_name = "CLOUDFLARE_LOGIN_SECRET" if action == "login" else "CLOUDFLARE_TURNSPIKE_SECRET"
+    secret = _required_env(secret_name)
+    hostname = _required_env("CLOUDFLARE_LOGIN_HOSTNAME").lower() if action == "login" else None
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
             response = await client.post(SITEVERIFY_URL, data={"secret": secret, "response": token})
@@ -58,7 +66,11 @@ async def verify_turnstile(token: str | None, *, action: Literal["kontakt", "anm
     if {"missing-input-secret", "invalid-input-secret", "internal-error"} & set(errors):
         logger.error("Turnstile service or secret configuration error")
         raise HTTPException(status_code=503, detail=UNAVAILABLE)
-    if result["success"] is not True or result.get("action") != action:
+    if (
+        result["success"] is not True
+        or result.get("action") != action
+        or (hostname is not None and result.get("hostname") != hostname)
+    ):
         raise HTTPException(
             status_code=400,
             detail="Sicherheitsprüfung fehlgeschlagen oder abgelaufen. Bitte erneut versuchen.",

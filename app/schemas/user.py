@@ -36,6 +36,12 @@ class UserEntity(UserBase):
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str
+    turnstile_token: str = Field(min_length=1, max_length=2048)
+
+
+class MfaCodeRequest(BaseModel):
+    challenge: str = Field(min_length=43, max_length=43, pattern=r"^[A-Za-z0-9_-]+$")
+    code: str = Field(min_length=1, max_length=64)
 
 
 class NewPasswordRequest(BaseModel):

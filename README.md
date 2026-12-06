@@ -45,6 +45,32 @@ uvicorn app.main:app --reload
 
 Swagger UI: <http://localhost:3002/api>
 
+## Anmeldung mit Zwei-Faktor-Authentifizierung
+
+Vor dem Rollout `alembic upgrade head` ausführen und Backend und
+Verwaltungs-Frontend gemeinsam aktualisieren. Bestehende Tokens werden
+ungültig; alle Benutzer müssen sich erneut anmelden. Für den Login sind
+`CLOUDFLARE_LOGIN_SITEKEY`, `CLOUDFLARE_LOGIN_SECRET` und
+`CLOUDFLARE_LOGIN_HOSTNAME` erforderlich. Der Hostname muss dem von
+Cloudflare zurückgegebenen Hostnamen des Verwaltungs-Frontends entsprechen.
+Der Site Key ist öffentlich, der Secret Key gehört ausschliesslich ins Backend.
+
+`MFA_ENCRYPTION_KEY` muss ein persistenter Fernet-Schlüssel sein:
+`python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`.
+Den Schlüssel separat und sicher sichern; ein Verlust macht die gespeicherten
+Authenticator-Geheimnisse unbrauchbar. Ausserdem muss der bestehende
+SMTP-Versand funktionieren und die E-Mail-Adresse jedes Kontos erreichbar sein.
+Nach Passwort und Turnstile wird die erste Einrichtung per E-Mail bestätigt.
+Der Schlüssel wird in einer Authenticator-App eingerichtet und mit einem Code
+bestätigt. Die einmalig angezeigten Wiederherstellungscodes sicher aufbewahren.
+
+Nur bei explizitem `APP_ENV=development` ist 2FA deaktiviert; Turnstile bleibt
+erforderlich. `NODE_ENV=production` schliesst diese Ausnahme aus. Entwicklungs-
+Tokens werden in Produktion nicht akzeptiert. Für lokale Turnstile-Tests ein
+geeignetes Cloudflare-Test-Widget und den passenden Hostnamen konfigurieren.
+Ohne Konfiguration ist die Anmeldung gesperrt. Der bisherige OAuth2-
+Passwort-Endpunkt `/auth/token` ist deaktiviert, da er 2FA umgehen würde.
+
 ## Projektstruktur
 
 ```

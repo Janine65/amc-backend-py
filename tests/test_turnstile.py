@@ -24,6 +24,9 @@ from app.utils.turnstile import SITEVERIFY_URL, verify_turnstile
 def turnstile_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("CLOUDFLARE_TURNSPIKE_SECRET", "test-secret")
     monkeypatch.setenv("CLOUDFLARE_TURNSPIKE_SITEKEY", "test-site-key")
+    monkeypatch.setenv("CLOUDFLARE_LOGIN_SECRET", "login-secret")
+    monkeypatch.setenv("CLOUDFLARE_LOGIN_SITEKEY", "login-site-key")
+    monkeypatch.setenv("CLOUDFLARE_LOGIN_HOSTNAME", "admin.example.com")
 
 
 def _mock_siteverify(monkeypatch: pytest.MonkeyPatch, result: httpx.Response | httpx.HTTPError) -> list[httpx.Request]:
@@ -131,6 +134,27 @@ async def test_missing_secret(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(HTTPException) as exc:
         await verify_turnstile("test-token", action="kontakt")
     assert exc.value.status_code == 503
+
+
+@pytest.mark.parametrize(
+    ("hostname", "action", "status"),
+    [
+        ("admin.example.com", "login", None),
+        ("other.example.com", "login", 400),
+        ("admin.example.com", "kontakt", 400),
+    ],
+)
+async def test_login_turnstile_validates_hostname_and_action(
+    monkeypatch: pytest.MonkeyPatch, hostname: str, action: str, status: int | None
+) -> None:
+    requests = _mock_siteverify(monkeypatch, httpx.Response(200, json={"success": True, "action": action, "hostname": hostname}))
+    if status is None:
+        await verify_turnstile("test-token", action="login")
+    else:
+        with pytest.raises(HTTPException) as exc:
+            await verify_turnstile("test-token", action="login")
+        assert exc.value.status_code == status
+    assert parse_qs(requests[0].content.decode())["secret"] == ["login-secret"]
 
 
 def test_public_configuration_contains_only_site_key(

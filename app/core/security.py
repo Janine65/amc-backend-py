@@ -17,10 +17,14 @@ DEV_FALLBACK_SECRET = "dev-only-secret-do-not-use-in-production-environment"
 _pwd_context = PasswordHash((BcryptHasher(rounds=ROUNDS_OF_HASHING),))
 
 
+def is_development() -> bool:
+    return os.environ.get("APP_ENV") == "development" and os.environ.get("NODE_ENV") != "production"
+
+
 def get_jwt_secret() -> str:
     secret = os.environ.get("JWT_SECRET")
     if not secret or len(secret) < 32:
-        if (os.environ.get("APP_ENV") or os.environ.get("NODE_ENV")) == "production":
+        if os.environ.get("APP_ENV") == "production" or os.environ.get("NODE_ENV") == "production":
             raise RuntimeError(
                 "JWT_SECRET environment variable is required in production and must be at least 32 characters."
             )

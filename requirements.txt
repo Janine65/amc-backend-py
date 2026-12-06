@@ -17,6 +17,7 @@ greenlet==3.5.6
 
 # Auth / Security
 PyJWT[crypto]==2.15.1
+pyotp==2.9.0
 # pwdlib: aktiv gepflegter Ersatz für passlib (unmaintained seit 2020).
 # Bestehende bcrypt-Hashes ($2b$...) bleiben verifizierbar.
 pwdlib[bcrypt]==0.3.1

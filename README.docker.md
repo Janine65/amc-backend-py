@@ -44,8 +44,17 @@ Uploads, Exporte und Logs müssen für diese UID schreibbar sein.
 | `UNSUBSCRIBE_SECRET`       | empfohlen | Secret für signierte One-Click-Abmeldelinks in Massen-E-Mails          |
 | `CLOUDFLARE_TURNSPIKE_SITEKEY` | für öffentliche Formulare | Öffentlicher Turnstile Site Key |
 | `CLOUDFLARE_TURNSPIKE_SECRET` | für öffentliche Formulare | Geheimer Turnstile-Schlüssel, nur im Backend |
+| `CLOUDFLARE_LOGIN_SITEKEY` / `CLOUDFLARE_LOGIN_SECRET` | für Login | Separater Turnstile Site Key und geheimer Schlüssel |
+| `CLOUDFLARE_LOGIN_HOSTNAME` | für Login | Exakter Verwaltungs-Hostname für die Tokenprüfung |
+| `MFA_ENCRYPTION_KEY` | für 2FA | Persistenter Fernet-Schlüssel zur Verschlüsselung der Authenticator-Geheimnisse |
 
 \* eines von beiden. \*\* nur für E-Mail-Versand nötig.
+
+Die Umstellung erfordert `alembic upgrade head`, ein gemeinsam aktualisiertes
+Verwaltungs-Frontend und funktionierenden SMTP-Versand. Alte Tokens werden
+abgewiesen. Der OAuth2-Passwort-Endpunkt `/auth/token` ist deaktiviert.
+Einrichtungs- und Entwicklungsmodusdetails stehen im
+[README](./README.md#anmeldung-mit-zwei-faktor-authentifizierung).
 
 ## Spam-Schutz in Kontaktformular und Anlass-Anmeldungen
 

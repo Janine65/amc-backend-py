@@ -74,22 +74,6 @@ def test_about(client: TestClient) -> None:
     assert {"name", "version", "author"}.issubset(body.keys())
 
 
-def test_login_success(client: TestClient, login_credentials: dict[str, str]) -> None:
-    response = client.post("/auth/login", json=login_credentials)
-    assert response.status_code == 200, response.text
-    body = response.json()
-    assert body["cookie"]["accessToken"]
-    assert body["data"]["email"] == login_credentials["email"]
-
-
-def test_login_invalid(client: TestClient, login_credentials: dict[str, str]) -> None:
-    response = client.post(
-        "/auth/login",
-        json={"email": login_credentials["email"], "password": "definitely-not-the-password"},
-    )
-    assert response.status_code == 401
-
-
 def test_token_oauth2_success(client: TestClient, login_credentials: dict[str, str]) -> None:
     response = client.post(
         "/auth/token",
@@ -98,10 +82,7 @@ def test_token_oauth2_success(client: TestClient, login_credentials: dict[str, s
             "password": login_credentials["password"],
         },
     )
-    assert response.status_code == 200, response.text
-    body = response.json()
-    assert body["access_token"]
-    assert body["token_type"] == "bearer"
+    assert response.status_code == 403
 
 
 def test_token_oauth2_invalid(client: TestClient, login_credentials: dict[str, str]) -> None:
@@ -109,7 +90,7 @@ def test_token_oauth2_invalid(client: TestClient, login_credentials: dict[str, s
         "/auth/token",
         data={"username": login_credentials["email"], "password": "wrong"},
     )
-    assert response.status_code == 401
+    assert response.status_code == 403
 
 
 def test_refresh_token_requires_auth(client: TestClient) -> None:

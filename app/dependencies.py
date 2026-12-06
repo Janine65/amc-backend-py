@@ -10,7 +10,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.security import decode_access_token
+from app.core.security import decode_access_token, is_development
+from app.models.auth_mfa import AuthMfa
 from app.models.user import User
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/token", auto_error=True)
@@ -31,7 +32,8 @@ async def get_current_user(
         ) from exc
 
     user_id = payload.get("userId")
-    if user_id is None:
+    development_token = payload.get("development_login") is True and is_development()
+    if user_id is None or (payload.get("mfa") is not True and not development_token):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid token payload",
@@ -42,6 +44,13 @@ async def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User not found",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    mfa_state = await db.get(AuthMfa, user.id) if not development_token else None
+    if not development_token and (mfa_state is None or not mfa_state.secret):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Two-factor authentication required",
             headers={"WWW-Authenticate": "Bearer"},
         )
     return user

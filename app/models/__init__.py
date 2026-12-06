@@ -11,9 +11,10 @@ from app.models.account import Account
 from app.models.adressen import Adressen
 from app.models.anlaesse import Anlaesse
 from app.models.anlass_anmeldung import AnlassAnmeldung
+from app.models.auth_mfa import AuthMfa
 from app.models.base import Base
 from app.models.bericht import Bericht
-from app.models.besucher import BesucherSeite, BesucherSitzung, BesucherZaehler
+from app.models.besucher import BesucherSeite, BesucherSitzung
 from app.models.budget import Budget
 from app.models.clubmeister import Clubmeister
 from app.models.fiscalyear import Fiscalyear
@@ -33,6 +34,7 @@ from app.models.user import User
 __all__ = [
     "Base",
     "Account",
+    "AuthMfa",
     "Adressen",
     "Anlaesse",
     "AnlassAnmeldung",
@@ -47,6 +49,7 @@ __all__ = [
     "JournalReceipt",
     "Kegelkasse",
     "Kegelmeister",
+    "Kontakt",
     "Meisterschaft",
     "News",
     "Parameter",
