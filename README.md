@@ -4,8 +4,9 @@ Python / FastAPI für die AMC Internal Application.
 
 ## Stack
 
-- **FastAPI** + Uvicorn
-- **SQLAlchemy 2.0 (async, asyncpg)** + Alembic
+- **Python >=3.15**, validiert mit **3.15.2** (auch Docker-Laufzeit)
+- **FastAPI 0.165.2** + Uvicorn 0.55.0
+- **SQLAlchemy 2.1.10 (async, asyncpg)** + Alembic
 - **Pydantic v2** + `pydantic-settings`
 - **PyJWT** für JWT, **pwdlib[bcrypt]** für Passwort-Hashing
 - **openpyxl** (Excel), **reportlab** (PDF), **qrbill** (Swiss QR-Bill)
@@ -18,18 +19,25 @@ konfiguriert (`autogenerate` ist deaktiviert; nur manuelle Revisionen).
 ## Setup
 
 ```bash
-python3.13 -m venv .venv
+python3.15 -m venv .venv
 source .venv/bin/activate
-python -m pip install --upgrade "pip>=26.2"
+python -m pip install --upgrade "pip==26.3"
 pip install -r requirements-dev.txt
 cp .env.example .env  # Werte ausfüllen
 ```
 
 Bei bestehenden Umgebungen nach dem Update `pip uninstall python-jose ecdsa` ausführen.
+Eine Umgebung mit Python 3.13 oder 3.14 muss mit Python 3.15 neu erstellt werden.
 Diese nicht mehr benötigten Pakete werden durch `pip install -r requirements-dev.txt`
 nicht automatisch entfernt. Eine neu erstellte `.venv` vermeidet auch
 zurückgebliebene transitive Abhängigkeiten wie `rsa` und `pyasn1`.
 Bestehende HS256-Tokens bleiben mit demselben `JWT_SECRET` gültig.
+
+Gemeinsame Abhängigkeiten sind mit dem Keller-Backend angeglichen.
+Cryptography bleibt bei 50.0.2, da die aktuelle stabile FastAPI-Mail-Version
+Cryptography 51 ausschliesst. MFA-Schlüssel und bestehende Passwort-Hashes bleiben unverändert.
+Die isolierten MFA-/Turnstile-Tests wurden auf Python 3.15.2 validiert;
+die vollständigen API-Tests benötigen weiterhin die konfigurierte Testdatenbank.
 
 Die JWT-Kompatibilitätstests benötigen keine Datenbankverbindung:
 

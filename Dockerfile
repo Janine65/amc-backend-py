@@ -1,5 +1,5 @@
 # --- Stage 1: Build dependencies ---
-FROM python:3.13-slim-trixie AS builder
+FROM python:3.15.2-slim-trixie AS builder
 WORKDIR /usr/src/app
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -18,11 +18,11 @@ RUN apt-get update \
 RUN python -m venv /opt/venv
 
 COPY requirements.txt .
-RUN python -m pip install --upgrade "pip>=26.2" \
+RUN python -m pip install --upgrade "pip==26.3" \
     && python -m pip install -r requirements.txt
 
 # --- Stage 2: Runtime ---
-FROM python:3.13-slim-trixie AS runtime
+FROM python:3.15.2-slim-trixie AS runtime
 WORKDIR /usr/src/app
 
 ENV PYTHONDONTWRITEBYTECODE=1 \

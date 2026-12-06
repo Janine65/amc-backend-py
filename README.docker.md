@@ -4,7 +4,7 @@ FastAPI-Backend der internen Vereinsverwaltung des Auto-Moto-Club Swissair (Mitg
 
 ## Stack
 
-- Python 3.13 / FastAPI / SQLAlchemy (async) / PostgreSQL
+- Python 3.15.2 / FastAPI 0.165.2 / SQLAlchemy 2.1.10 (async) / PostgreSQL
 - Uvicorn auf Port **3001**
 - Alembic-Migrationen, Excel-Export (openpyxl), PDF/QR-Bill (reportlab, qrbill)
 
