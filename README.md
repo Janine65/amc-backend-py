@@ -61,8 +61,10 @@ Den Schlüssel separat und sicher sichern; ein Verlust macht die gespeicherten
 Authenticator-Geheimnisse unbrauchbar. Ausserdem muss der bestehende
 SMTP-Versand funktionieren und die E-Mail-Adresse jedes Kontos erreichbar sein.
 Nach Passwort und Turnstile wird die erste Einrichtung per E-Mail bestätigt.
-Der Schlüssel wird in einer Authenticator-App eingerichtet und mit einem Code
-bestätigt. Die einmalig angezeigten Wiederherstellungscodes sicher aufbewahren.
+Den im Browser lokal erzeugten QR-Code mit der Authenticator-App scannen oder
+den Schlüssel manuell eingeben und mit einem App-Code bestätigen. Der QR-Code
+wird nicht über einen externen Dienst erzeugt. Die einmalig angezeigten
+Wiederherstellungscodes sicher aufbewahren.
 
 Nur bei explizitem `APP_ENV=development` ist 2FA deaktiviert; Turnstile bleibt
 erforderlich. `NODE_ENV=production` schliesst diese Ausnahme aus. Entwicklungs-
