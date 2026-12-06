@@ -71,6 +71,22 @@ geeignetes Cloudflare-Test-Widget und den passenden Hostnamen konfigurieren.
 Ohne Konfiguration ist die Anmeldung gesperrt. Der bisherige OAuth2-
 Passwort-Endpunkt `/auth/token` ist deaktiviert, da er 2FA umgehen würde.
 
+### Turnstile liefert HTTP 200, der Login aber HTTP 400
+
+HTTP 200 von `siteverify` bestätigt nur die erfolgreiche HTTP-Anfrage,
+nicht die Sicherheitsprüfung. Bei Ablehnung protokolliert das Backend
+`Turnstile verification rejected` ohne Token oder Secret:
+
+- `success=False`: Cloudflare hat den Token abgelehnt; `error_codes`
+  nennt den Grund, etwa `timeout-or-duplicate` für abgelaufene oder
+  bereits verwendete Tokens. Die Sicherheitsprüfung erneut durchführen.
+- `action_matches=False` bei `success=True`: Das Widget muss mit der
+  Aktion `login` ausgeführt werden; Backend und Frontend gemeinsam aktualisieren.
+- `hostname_matches=False` bei `success=True`: `CLOUDFLARE_LOGIN_HOSTNAME`
+  muss dem Hostnamen der im Browser geöffneten Testverwaltung entsprechen,
+  ohne `https://`, Port oder Pfad. Der Host muss auch im Cloudflare-Widget
+  freigegeben sein; Site Key und Secret müssen zu demselben Widget gehören.
+
 ## Projektstruktur
 
 ```

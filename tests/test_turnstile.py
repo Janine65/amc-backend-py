@@ -157,6 +157,29 @@ async def test_login_turnstile_validates_hostname_and_action(
     assert parse_qs(requests[0].content.decode())["secret"] == ["login-secret"]
 
 
+@pytest.mark.parametrize(
+    ("payload", "diagnostic"),
+    [
+        ({"success": False, "error-codes": ["timeout-or-duplicate"]}, "error_codes=['timeout-or-duplicate']"),
+        ({"success": True, "action": "kontakt", "hostname": "admin.example.com"}, "action_matches=False"),
+        ({"success": True, "action": "login", "hostname": "other.example.com"}, "hostname_matches=False"),
+    ],
+)
+async def test_login_rejection_logs_reason_without_tokens(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, payload: dict[str, object], diagnostic: str
+) -> None:
+    payload["cdata"] = "private-client-data"
+    _mock_siteverify(monkeypatch, httpx.Response(200, json=payload))
+    with pytest.raises(HTTPException) as exc:
+        await verify_turnstile("private-turnstile-token", action="login")
+    assert exc.value.status_code == 400
+    assert "Turnstile verification rejected" in caplog.text
+    assert diagnostic in caplog.text
+    assert "private-turnstile-token" not in caplog.text
+    assert "private-client-data" not in caplog.text
+    assert "login-secret" not in caplog.text
+
+
 def test_public_configuration_contains_only_site_key(
     contact_client: tuple[TestClient, AsyncMock, AsyncMock],
 ) -> None:

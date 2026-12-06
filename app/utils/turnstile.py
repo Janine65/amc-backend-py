@@ -71,6 +71,13 @@ async def verify_turnstile(token: str | None, *, action: Literal["kontakt", "anm
         or result.get("action") != action
         or (hostname is not None and result.get("hostname") != hostname)
     ):
+        logger.warning(
+            "Turnstile verification rejected: success=%s error_codes=%r action_matches=%s hostname_matches=%s",
+            result["success"],
+            errors,
+            result.get("action") == action,
+            hostname is None or result.get("hostname") == hostname,
+        )
         raise HTTPException(
             status_code=400,
             detail="Sicherheitsprüfung fehlgeschlagen oder abgelaufen. Bitte erneut versuchen.",
