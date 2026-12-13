@@ -23,7 +23,8 @@ Ranglisten auf freigegebene Jahre und aktive Einträge und kürzt Nachnamen.
 Revision `0014_public_events` ergänzt eingeschränkte Sichten für Agenda und
 Anmeldung sowie eine Funktion für die Anlassübersicht. Revision
 `0015_public_addresses` begrenzt die Mitgliedszuordnung und E-Mail-Abmeldung
-auf Datenbankfunktionen.
+auf Datenbankfunktionen. `0016_password_reset` ergänzt einmalige Reset-Tokens
+und eine Sitzungsversionsnummer für Benutzer.
 
 **Vor dem Start dieser Version** die Migration während eines Wartungsfensters
 mit einem geeigneten Migrationskonto ausführen. Zuerst ein Backup erstellen
@@ -35,10 +36,11 @@ zurück und lässt die angelegten Schemas bestehen.
 Die Trennung in die DB-Rollen `amc_homepage` und `amc_admin` ist in
 Vorbereitung. Der Standard `DATABASE_ROLE_MODE=single` verwendet weiterhin
 für alle Endpunkte die bisherige Datenbankverbindung. `dual` ist derzeit nur
-für isolierte Tests gedacht: Das öffentliche Zurücksetzen des Passworts
-verwendet noch die Admin-Verbindung und muss vor einem produktiven Einsatz
-gesondert abgesichert werden. Allein die neuen Schemas trennen keine
-Zugriffsrechte.
+für isolierte Tests gedacht. Die öffentliche Reset-Anforderung verwendet eine
+eingeschränkte Datenbankfunktion; die tokengeprüfte Bestätigung verwendet
+die Admin-Verbindung. Beide Zugangsdaten liegen im selben Backend-Prozess,
+die Rollen schützen daher nicht vor einer vollständigen Prozesskompromittierung.
+Allein die neuen Schemas trennen keine Zugriffsrechte.
 
 Für den isolierten Test werden beide LOGIN-Rollen ohne erhöhte Rechte separat
 angelegt und die Rechte von einem geeigneten Datenbank-Owner mit
@@ -69,6 +71,33 @@ kann die Funktion für eine bekannte E-Mail-Adresse auch ohne Token ausführen.
 Die öffentlichen Endpunkte `/parameter` und `/fiscalyear/getbyyear` liefern
 weiterhin alle bisherigen Felder aus. Die zugehörigen Sichten begrenzen den
 Tabellenzugriff, ändern aber nicht die öffentliche Sichtbarkeit dieser Daten.
+
+### Passwort zurücksetzen
+
+Backend und Admin-Frontend müssen gemeinsam aktualisiert werden: Der bisherige
+Endpunkt `GET /user/newpass/{email}` antwortet mit HTTP 410. Auf der
+Anmeldeseite fordert man nach der Login-Turnstile-Prüfung einen Link an; die
+Antwort ist für bekannte und unbekannte Konten gleich. Nur ein bestehendes
+Konto erhält eine E-Mail. Die Ausführungszeit kann sich dennoch unterscheiden.
+Auch die angemeldete Benutzerverwaltung versendet einen Link statt ein Passwort.
+
+Der Link ist 30 Minuten gültig, einmal verwendbar und enthält das Token im
+URL-Fragment. Erst die Bestätigung mit einem neuen Passwort ändert das Passwort,
+widerruft alle bisherigen Zugangstokens und andere Reset-Links des Kontos;
+die Zwei-Faktor-Authentifizierung bleibt bestehen. Das Passwort benötigt
+mindestens acht Zeichen, darf keine Leerzeichen enthalten und höchstens
+72 UTF-8-Bytes lang sein. Nach dem Zurücksetzen erneut anmelden.
+
+`PASSWORD_RESET_SECRET` muss ein separates, geheimes Zufallsgeheimnis mit
+mindestens 32 Zeichen sein (z. B. `openssl rand -hex 32`).
+`PASSWORD_RESET_URL` muss die absolute HTTPS-Adresse der Frontend-Seite
+`/account/reset-password` sein; HTTP ist nur im Entwicklungsmodus erlaubt.
+SMTP und die Login-Turnstile-Konfiguration müssen funktionieren. Reset-Tokens
+werden vor dem Mailversand gespeichert; bei SMTP-Fehlern wird ein Fehler
+ausgegeben, und der nicht zugestellte Token läuft nach 30 Minuten ab.
+Nach dem Upgrade auf `0016_password_reset` das Rechte-Skript erneut als
+berechtigter Owner ausführen. Beim Downgrade gehen offene Reset-Links verloren;
+nach Rückkehr zu einer älteren Version gelten deren Passwort-Reset-Regeln.
 
 ## Setup
 

@@ -18,6 +18,7 @@ from app.models.user import User
 from app.schemas.ret_data import RetData
 from app.schemas.user import UserCreate, UserEntity, UserUpdate
 from app.utils.mail import send_mail
+from app.utils.password_reset import issue_reset_link
 
 logger = get_logger(__name__)
 
@@ -65,10 +66,20 @@ async def list_users(_: CurrentUser, db: Annotated[AsyncSession, Depends(get_db)
     return RetData(data=[UserEntity.model_validate(u) for u in rows], message="Users found")
 
 
-@router.get("/newpass/{email}", response_model=RetData[UserEntity])
-async def new_password(email: str, db: Annotated[AsyncSession, Depends(get_db)]) -> RetData[UserEntity]:
-    user = await _new_password(db, email)
-    return RetData(data=UserEntity.model_validate(user), message="New password sent")
+@router.get("/newpass/{email}")
+async def new_password(email: str) -> None:
+    raise HTTPException(status_code=410, detail="Bitte die neue Funktion zum Zurücksetzen des Passworts verwenden.")
+
+
+@router.post("/{user_id}/password-reset", response_model=RetData[None])
+async def request_user_reset(
+    user_id: int, _: CurrentUser, db: Annotated[AsyncSession, Depends(get_db)]
+) -> RetData[None]:
+    email = await db.scalar(select(User.email).where(User.id == user_id))
+    if email is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    await issue_reset_link(db, email)
+    return RetData(data=None, message="Link zum Zurücksetzen versendet.")
 
 
 @router.get("/{user_id}", response_model=RetData[UserEntity])

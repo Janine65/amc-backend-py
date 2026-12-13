@@ -27,6 +27,7 @@ class User(Base):
     salt: Mapped[str | None] = mapped_column(String(500), nullable=True)
     password: Mapped[str] = mapped_column(String(500), nullable=False)
     role: Mapped[str] = mapped_column(String(255), default="user", nullable=False)
+    session_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
     last_login: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
     createdAt: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=False)
     updatedAt: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=False)

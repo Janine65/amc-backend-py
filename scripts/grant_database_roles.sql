@@ -42,7 +42,8 @@ BEGIN
     IF EXISTS (
         SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
         WHERE n.nspname IN ('buchhaltung', 'system') AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
-          AND has_table_privilege('amc_homepage', c.oid, 'SELECT,INSERT,UPDATE,DELETE')
+          AND (has_any_column_privilege('amc_homepage', c.oid, 'SELECT,INSERT,UPDATE')
+               OR has_table_privilege('amc_homepage', c.oid, 'DELETE'))
     ) THEN
         RAISE EXCEPTION 'Homepage role already has access to a private table';
     END IF;
@@ -54,7 +55,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
     meisterschaft.meisterschaft, meisterschaft.clubmeister, meisterschaft.kegelmeister, meisterschaft.jahr_freigabe,
     buchhaltung.account, buchhaltung.budget, buchhaltung.fiscalyear, buchhaltung.journal,
     buchhaltung.journal_receipt, buchhaltung.receipt, buchhaltung.kegelkasse,
-    system."user", system.sessions, system.auth_mfa, system.parameter,
+    system."user", system.sessions, system.auth_mfa, system.parameter, system.password_reset,
     website.news, website.berichte, website.kontakte, website.besucher_zaehler,
     website.besucher_sitzung, website.besucher_seite
 TO amc_admin;
@@ -122,6 +123,7 @@ GRANT EXECUTE ON FUNCTION website.adressen_uebersicht(date) TO amc_admin, amc_ho
 GRANT EXECUTE ON FUNCTION website.anlaesse_uebersicht(date, date, date) TO amc_admin, amc_homepage;
 GRANT EXECUTE ON FUNCTION website.adresse_fuer_anmeldung(text, text, text) TO amc_admin, amc_homepage;
 GRANT EXECUTE ON FUNCTION website.adressen_abmelden(text, timestamptz) TO amc_admin, amc_homepage;
+GRANT EXECUTE ON FUNCTION website.passwort_reset_anfordern(text, text) TO amc_admin, amc_homepage;
 
 DO $$
 DECLARE

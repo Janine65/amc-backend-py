@@ -82,7 +82,7 @@ async def login(
     if is_development():
         user.last_login = datetime.now(UTC)
         await db.flush()
-        token = create_access_token({"userId": user.id, "development_login": True})
+        token = create_access_token({"userId": user.id, "development_login": True, "session_version": user.session_version})
         return VerifiedResponse(
             cookie=CookiePayload(accessToken=token),
             data={"id": user.id, "email": user.email, "name": user.name, "role": user.role},
@@ -181,7 +181,7 @@ async def verify(
     state.pending_secret = None
     user.last_login = now
     await db.flush()
-    token = create_access_token({"userId": user.id, "mfa": True})
+    token = create_access_token({"userId": user.id, "mfa": True, "session_version": user.session_version})
     return VerifiedResponse(
         cookie=CookiePayload(accessToken=token),
         data={"id": user.id, "email": user.email, "name": user.name, "role": user.role},
@@ -198,7 +198,7 @@ async def login_for_access_token() -> None:
 async def refresh_token(current: CurrentUser, original_token: Annotated[str, Depends(oauth2_scheme)]) -> RetDataUser:
     original = decode_access_token(original_token)
     auth_claim = {"development_login": True} if original.get("development_login") is True else {"mfa": True}
-    token = create_access_token({"userId": current.id, **auth_claim})
+    token = create_access_token({"userId": current.id, "session_version": current.session_version, **auth_claim})
     return RetDataUser(
         cookie=CookiePayload(accessToken=token),
         data={"id": current.id, "email": current.email, "name": current.name},

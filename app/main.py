@@ -51,6 +51,7 @@ from app.routers import (
     meisterschaft,
     news,
     parameter,
+    password_reset,
     public,
     receipt,
     user,
@@ -189,6 +190,7 @@ register_exception_handlers(app)
 # ---------------------------------------------------------------------------
 
 app.include_router(auth.router)
+app.include_router(password_reset.router)
 app.include_router(parameter.router)
 app.include_router(user.router)
 app.include_router(account.router)

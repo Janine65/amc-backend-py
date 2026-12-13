@@ -46,6 +46,13 @@ async def get_current_user(
             detail="User not found",
             headers={"WWW-Authenticate": "Bearer"},
         )
+    token_version = payload.get("session_version", 0)
+    if type(token_version) is not int or token_version != user.session_version:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session has been revoked",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     mfa_state = await db.get(AuthMfa, user.id) if not development_token else None
     if not development_token and (mfa_state is None or not mfa_state.secret):
         raise HTTPException(

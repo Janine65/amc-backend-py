@@ -139,10 +139,10 @@ Sie nutzen öffentliche Sichten statt direkter Tabellenrechte. Die Sichten
 geben weiterhin **alle bisherigen Antwortfelder** frei; insbesondere bleiben
 alle Parameterwerte öffentlich abrufbar.
 
-`GET /user/newpass/{email}` ist ebenfalls ohne Login erreichbar und setzt ein
-Passwort zurück. Dieser Ablauf benötigt eine gesonderte Entscheidung über
-Berechtigung und sicheren Zugriff auf `system.user`; er kann nicht einfach
-der Homepage-Rolle mit allgemeinen Benutzerrechten zugeordnet werden.
+Der frühere öffentliche `GET /user/newpass/{email}` ist deaktiviert (HTTP 410).
+Die öffentliche Reset-Anforderung verwendet eine eingeschränkte Funktion,
+die Bestätigung mit einmaligem Token die Admin-Verbindung. Die Homepage-Rolle
+erhält keine direkten Rechte auf `system.user` oder `system.password_reset`.
 
 ## Offene Entscheidungen
 
@@ -257,6 +257,24 @@ allgemeinen Zugriff auf `system.user`.
   dieses entzieht die direkten Lese- und Änderungsrechte der Homepage-Rolle.
   Bei einem Downgrade müssen die vorherigen Tabellenrechte wiederhergestellt
   werden.
+- Die Revision `0016_password_reset` ergänzt Reset-Tokens und
+  `system.user.session_version`. Die Homepage-Rolle darf nur die
+  Anforderungsfunktion ausführen; sie erhält das Token nicht aus der Datenbank.
+  Ein vom Backend geheim gehaltener HMAC-Schlüssel verhindert die Bestätigung
+  selbst gewählter Datenbank-Digests. Der Bestätigungsendpunkt verwendet eine
+  Admin-Session und prüft das einmalige, zeitlich begrenzte Token. Nach
+  erfolgreicher Änderung werden alle alten Zugangstokens und Reset-Links des
+  Kontos ungültig; MFA bleibt erhalten. Der Anforderungsendpunkt verlangt
+  Turnstile und gibt eine generische Antwort, ist aber nicht timing-sicher.
+  Ein direkter Inhaber der Homepage-Rolle kann die Funktion ohne Turnstile
+  ausführen und damit unbrauchbare Token-Einträge anlegen.
+- Backend und Admin-Frontend gemeinsam ausrollen. Vorher Backup und Test auf
+  einer Kopie, `PASSWORD_RESET_SECRET`, `PASSWORD_RESET_URL`, SMTP und
+  Login-Turnstile konfigurieren. Anschliessend Migration bis `head` und das
+  aktuelle Rechte-Skript mit dem berechtigten Owner ausführen. Der bisherige
+  Reset-Endpunkt funktioniert danach nicht mehr. Die Zugangsdaten beider
+  Rollen liegen im selben Prozess; das Rollenmodell schützt nicht gegen dessen
+  vollständige Kompromittierung. Downgrade entfernt ausstehende Reset-Links.
 - Die schreibende Neuberechnung `/clubmeister/calcmeister` ist jetzt wie die
   Kegelmeister-Neuberechnung nur mit Anmeldung erreichbar. Die öffentliche
   Anzeige freigegebener Ranglisten bleibt unverändert.
@@ -265,13 +283,12 @@ allgemeinen Zugriff auf `system.user`.
   berechtigt. Die Rollen und Passwörter werden separat verwaltet; bestehende
   Rechte über `PUBLIC` und weitere Rollenmitgliedschaften sind vor der
   Verwendung gesondert zu prüfen.
-- **Noch offen:** Das öffentliche Passwort-Zurücksetzen verwendet weiterhin
-  die Admin-Verbindung. Es muss vor dem produktiven Rollenbetrieb gesondert
-  abgesichert und mit echten Rollen getestet werden. Die zeitgesteuerte
-  Bereinigung und der Parameter-Cache verwenden die
-  Admin-Verbindung.
+- Die zeitgesteuerte Bereinigung und der Parameter-Cache verwenden weiterhin
+  die Admin-Verbindung. Vor produktivem Rollenbetrieb bleiben eine Prüfung
+  der Rechte und ein Test der Gesamtanwendung in der Zielumgebung erforderlich.
 - Laut Rückmeldung wurde die lokale Datenbank bis einschließlich
   `0012_published_content_views` angepasst. Der lokale Stand der Revisionen
   `0013_public_rankings` und `0014_public_events` ist nicht gesondert bestätigt.
-  `0015_public_addresses` wurde nur in einer isolierten Testdatenbank geprüft;
+  `0015_public_addresses` und `0016_password_reset` wurden nur in einer
+  isolierten Testdatenbank geprüft;
   lokale und produktive Systeme müssen separat migriert und geprüft werden.

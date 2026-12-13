@@ -37,6 +37,8 @@ async def test_schema_migration_preserves_data_sequences_and_foreign_keys() -> N
     assert events_revision is not None
     addresses_revision = script.get_revision("0015_public_addresses")
     assert addresses_revision is not None
+    reset_revision = script.get_revision("0016_password_reset")
+    assert reset_revision is not None
 
     def run_migration(conn: Connection, module: object, operation: str) -> None:
         with Operations.context(MigrationContext.configure(conn)):
@@ -66,6 +68,8 @@ async def test_schema_migration_preserves_data_sequences_and_foreign_keys() -> N
                     }
                 )
                 await translated.run_sync(Base.metadata.create_all)
+                await conn.execution_options(schema_translate_map=None)
+                await conn.execute(text('ALTER TABLE public."user" DROP COLUMN session_version'))
                 await conn.execute(
                     text(
                         "INSERT INTO public.news (titel, text, datum, publiziert) "
@@ -78,6 +82,7 @@ async def test_schema_migration_preserves_data_sequences_and_foreign_keys() -> N
                 await conn.run_sync(run_migration, rankings_revision.module, "upgrade")
                 await conn.run_sync(run_migration, events_revision.module, "upgrade")
                 await conn.run_sync(run_migration, addresses_revision.module, "upgrade")
+                await conn.run_sync(run_migration, reset_revision.module, "upgrade")
                 public_grants = await conn.scalar(
                     text(
                         "SELECT count(*) FROM ("
@@ -100,7 +105,8 @@ async def test_schema_migration_preserves_data_sequences_and_foreign_keys() -> N
                         "  WHERE p.oid IN ('website.adressen_uebersicht(date)'::regprocedure, "
                         "                  'website.anlaesse_uebersicht(date,date,date)'::regprocedure, "
                         "                  'website.adresse_fuer_anmeldung(text,text,text)'::regprocedure, "
-                        "                  'website.adressen_abmelden(text,timestamptz)'::regprocedure)"
+                        "                  'website.adressen_abmelden(text,timestamptz)'::regprocedure, "
+                        "                  'website.passwort_reset_anfordern(text,text)'::regprocedure)"
                         ") grants WHERE grantee = 0"
                     )
                 )
@@ -135,6 +141,7 @@ async def test_schema_migration_preserves_data_sequences_and_foreign_keys() -> N
                     ).scalars()
                 )
                 assert targets == {"verwaltung.adressen", "verwaltung.anlaesse"}
+                await conn.run_sync(run_migration, reset_revision.module, "downgrade")
                 await conn.run_sync(run_migration, addresses_revision.module, "downgrade")
                 await conn.run_sync(run_migration, events_revision.module, "downgrade")
                 await conn.run_sync(run_migration, rankings_revision.module, "downgrade")
