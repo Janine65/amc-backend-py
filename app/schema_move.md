@@ -117,6 +117,9 @@ Rollenumschaltung zu prüfen. Solche Endpunkte müssen entweder ausdrücklich
 öffentlich und mit der Homepage-Rolle betreibbar sein oder eine
 Authentifizierung verlangen. Andernfalls könnte ein nicht angemeldeter
 Aufruf einen Endpunkt erreichen, der mit der Admin-DB-Rolle ausgeführt wird.
+**Wichtig:** `/clubmeister/calcmeister` liest nicht nur Daten: Der
+unauthentifizierte GET-Aufruf löscht die Clubmeister-Einträge des gewählten
+Jahres und berechnet sie neu. Er verwendet derzeit die Admin-Verbindung.
 Tests kennzeichnen auch `/kegelmeister/overview` als öffentlich. Zudem sind
 `GET /parameter` und `GET /fiscalyear/getbyyear` derzeit ohne Anmeldung
 erreichbar. Sie liegen in Bereichen, auf die die Homepage-Rolle nach dem
@@ -201,10 +204,21 @@ abgesichert; die Homepage-Rolle erhält keinen allgemeinen Zugriff auf
   Downgrade bleiben die Schemas bestehen.
 - Öffentliche Abfragen und die E-Mail-Abmeldung wurden für eingeschränkte
   Zugriffe vorbereitet.
-- **Noch offen:** die beiden Laufzeitrollen, deren Berechtigungen und
-  getrennte DB-Verbindungen sowie die abschließende Zuordnung sämtlicher
-  Endpunkte und Hintergrundjobs. Die neue Version verwendet bis dahin weiter
-  die bisherige DB-Verbindung und darf nicht als bereits rollengetrennt
-  betrachtet werden.
-- Die Migration muss vor dem Start der neuen Modelle ausgeführt werden. Eine
-  produktive Datenbank wurde durch diese Vorbereitung nicht verändert.
+- Die getrennten Session-Factories und expliziten Dependencies sind für
+  `/public`, die öffentliche Besuchererfassung und die E-Mail-Abmeldung
+  vorbereitet. Im Modus `single` bleibt die bisherige Verbindung erhalten.
+  `DATABASE_ROLE_MODE=dual` verwendet zusätzlich `HOMEPAGE_DATABASE_URL` und
+  darf vorerst nur isoliert getestet werden.
+- `scripts/grant_database_roles.sql` vergibt vorgeschlagene Rechte an bereits
+  existierende Rollen. Die Rollen und Passwörter werden separat verwaltet;
+  bestehende Rechte über `PUBLIC` und weitere Rollenmitgliedschaften sind vor
+  der Verwendung gesondert zu prüfen.
+- **Noch offen:** Die übrigen bisher öffentlichen Endpunkte, insbesondere
+  Passwort-Zurücksetzen, öffentliche Verwaltungsabfragen und Berechnungen,
+  verwenden weiterhin die Admin-Verbindung. Sie müssen vor dem produktiven
+  Rollenbetrieb gezielt begrenzt und mit echten Rollen getestet werden. Die
+  zeitgesteuerte Bereinigung und der Parameter-Cache verwenden die
+  Admin-Verbindung. Auch Filterung auf veröffentlichte Daten ist derzeit nicht
+  durch Datenbank-Views abgesichert.
+- Die lokale Migration wurde ausgeführt; produktive Systeme müssen vor dem
+  Start der neuen Modelle separat migriert und geprüft werden.

@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
 from sqlalchemy.sql.elements import ColumnElement
 
-from app.core.database import get_db
+from app.core.database import get_db, get_homepage_db
 from app.core.ratelimit import limiter
 from app.dependencies import CurrentUser
 from app.models.besucher import BesucherSeite, BesucherSitzung
@@ -47,7 +47,7 @@ def require_homepage(x_analytics_key: Annotated[str | None, Header()] = None) ->
 async def record_page(
     request: Request,
     body: BesucherAufruf,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_homepage_db)],
 ) -> RetData[None]:
     if BOT_RE.search(body.user_agent):
         raise HTTPException(status_code=422, detail="Bots werden nicht erfasst")
@@ -97,7 +97,7 @@ async def record_page(
 async def record_activity(
     request: Request,
     body: BesucherAktivitaet,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_homepage_db)],
 ) -> RetData[None]:
     now = datetime.now(UTC)
     page_exists = (

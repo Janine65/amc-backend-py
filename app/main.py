@@ -5,8 +5,9 @@ from __future__ import annotations
 import asyncio
 import os
 from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager, suppress
+from contextlib import AsyncExitStack, asynccontextmanager, suppress
 from importlib.metadata import distributions
+from typing import Literal
 
 import secure
 from fastapi import FastAPI, Request
@@ -16,6 +17,7 @@ from fastapi.responses import JSONResponse
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import (
     PACKAGE_AUTHOR,
@@ -25,7 +27,7 @@ from app.core.config import (
     get_config,
     load_params,
 )
-from app.core.database import db_session_scope
+from app.core.database import database_role_mode, db_session_scope
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging, get_logger
 from app.core.ratelimit import limiter
@@ -68,6 +70,8 @@ logger = get_logger(__name__)
 async def lifespan(_: FastAPI) -> AsyncGenerator[None]:
     """Load runtime parameters from the database before serving traffic."""
     logger.info("Starting %s v%s", PACKAGE_NAME, PACKAGE_VERSION)
+    if database_role_mode() == "single":
+        logger.warning("DATABASE_ROLE_MODE=single: homepage and admin use the same database role")
     await load_params()
     analytics_key = os.environ.get("ANALYTICS_SECRET", "")
     if analytics_key and len(analytics_key) < 32:
@@ -153,13 +157,26 @@ async def set_secure_headers(request: Request, call_next):  # noqa: ANN001
 # Zurückgeben der Response, damit unmittelbare Folge-GETs die Schreib-Änderungen sehen.
 @app.middleware("http")
 async def db_session_middleware(request: Request, call_next):  # noqa: ANN001
-    async with db_session_scope() as session:
-        request.state.db = session
+    async with AsyncExitStack() as stack:
+        session: AsyncSession | None = None
+        session_role: Literal["admin", "homepage"] | None = None
+
+        async def open_session(role: Literal["admin", "homepage"]) -> AsyncSession:
+            nonlocal session, session_role
+            if session is None:
+                session = await stack.enter_async_context(db_session_scope(role))
+                session_role = role
+            elif session_role != role:
+                raise RuntimeError("A request cannot use both admin and homepage database sessions")
+            return session
+
+        request.state.open_db_session = open_session
         response = await call_next(request)
-        if response.status_code < 400:
-            await session.commit()
-        else:
-            await session.rollback()
+        if session is not None:
+            if response.status_code < 400:
+                await session.commit()
+            else:
+                await session.rollback()
         return response
 
 

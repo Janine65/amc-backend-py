@@ -28,7 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from svglib.svglib import svg2rlg
 
 from app.core.config import get_config, load_params
-from app.core.database import get_db
+from app.core.database import get_db, get_homepage_db
 from app.core.logging import get_logger
 from app.dependencies import CurrentUser
 from app.models.adressen import Adressen
@@ -241,7 +241,9 @@ async def unsubscribe_form(email: str, token: str) -> HTMLResponse:
 
 
 @router.post("/unsubscribe", response_class=HTMLResponse)
-async def unsubscribe_confirm(email: str, token: str, db: Annotated[AsyncSession, Depends(get_db)]) -> HTMLResponse:
+async def unsubscribe_confirm(
+    email: str, token: str, db: Annotated[AsyncSession, Depends(get_homepage_db)]
+) -> HTMLResponse:
     if not verify_token(email, token):
         return HTMLResponse(
             _unsubscribe_page("<h1>Ungültiger Link</h1><p>Dieser Abmelde-Link ist ungültig.</p>"),

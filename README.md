@@ -24,9 +24,21 @@ Backend-Update müssen zusammen erfolgen; ältere Backend-Versionen erwarten
 weiterhin Tabellen in `public`. Die Rückmigration verschiebt die Tabellen
 zurück und lässt die angelegten Schemas bestehen.
 
-Die Trennung in die DB-Rollen `amc_homepage` und `amc_admin` ist noch nicht
-implementiert. Bis dahin verwendet das Backend weiterhin seine bisherige
-Datenbankverbindung; allein die neuen Schemas trennen keine Zugriffsrechte.
+Die Trennung in die DB-Rollen `amc_homepage` und `amc_admin` ist in
+Vorbereitung. Der Standard `DATABASE_ROLE_MODE=single` verwendet weiterhin
+für alle Endpunkte die bisherige Datenbankverbindung. `dual` ist derzeit nur
+für isolierte Tests gedacht: Weitere bisher öffentliche Endpunkte verwenden
+noch die Admin-Verbindung und müssen vor einem produktiven Einsatz umgebaut
+werden. Allein die neuen Schemas trennen keine Zugriffsrechte.
+
+Für den isolierten Test werden beide LOGIN-Rollen ohne erhöhte Rechte separat
+angelegt und die Rechte von einem geeigneten Datenbank-Owner mit
+`scripts/grant_database_roles.sql` vergeben. Die Homepage-Verbindung wird über
+`HOMEPAGE_DATABASE_URL` konfiguriert, `DATABASE_URL` verwendet die Admin-Rolle.
+Passwörter gehören ausschließlich in die geschützte Umgebungskonfiguration,
+nicht in das SQL-Skript. Das Skript ersetzt keine Prüfung bestehender
+Mitgliedschaften und `PUBLIC`-Rechte. Zugangsdaten nur auf der Serverseite
+verwenden.
 
 ## Setup
 

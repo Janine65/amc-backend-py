@@ -3,16 +3,84 @@
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from datetime import date, timedelta
 from unittest.mock import AsyncMock
 
 import pytest
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 
 from app.routers import adressen, public
+
+
+def test_request_sessions_use_selected_role_and_commit_or_rollback(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app import main
+    from app.core.database import get_db, get_homepage_db
+
+    sessions = {"admin": AsyncMock(spec=AsyncSession), "homepage": AsyncMock(spec=AsyncSession)}
+    roles = []
+
+    @asynccontextmanager
+    async def session_scope(role):
+        roles.append(role)
+        yield sessions[role]
+
+    monkeypatch.setattr(main, "db_session_scope", session_scope)
+    app = FastAPI()
+    app.middleware("http")(main.db_session_middleware)
+
+    @app.get("/public")
+    async def homepage(db: AsyncSession = Depends(get_homepage_db)) -> dict[str, bool]:
+        assert db is sessions["homepage"]
+        return {"ok": True}
+
+    @app.get("/admin")
+    async def admin(db: AsyncSession = Depends(get_db)) -> dict[str, bool]:
+        assert db is sessions["admin"]
+        return {"ok": True}
+
+    @app.get("/error")
+    async def error(db: AsyncSession = Depends(get_homepage_db)) -> None:
+        raise HTTPException(status_code=400)
+
+    @app.get("/mixed")
+    async def mixed(
+        admin_db: AsyncSession = Depends(get_db), homepage_db: AsyncSession = Depends(get_homepage_db)
+    ) -> None:
+        pass
+
+    with TestClient(app) as client:
+        assert client.get("/public").status_code == 200
+        sessions["homepage"].commit.assert_awaited_once()
+        assert client.get("/admin").status_code == 200
+        sessions["admin"].commit.assert_awaited_once()
+        assert client.get("/error").status_code == 400
+        sessions["homepage"].rollback.assert_awaited_once()
+        with pytest.raises(RuntimeError, match="cannot use both"):
+            client.get("/mixed")
+        sessions["homepage"].commit.side_effect = RuntimeError("commit failed")
+        with pytest.raises(RuntimeError, match="commit failed"):
+            client.get("/public")
+    assert roles == ["homepage", "admin", "homepage", "admin", "homepage"]
+
+
+def test_dual_mode_requires_homepage_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.core.database import _split_schema, database_role_mode
+
+    monkeypatch.setenv("DATABASE_ROLE_MODE", "dual")
+    monkeypatch.delenv("HOMEPAGE_DATABASE_URL", raising=False)
+    with pytest.raises(RuntimeError, match="HOMEPAGE_DATABASE_URL"):
+        database_role_mode()
+    monkeypatch.setenv("DATABASE_ROLE_MODE", "invalid")
+    with pytest.raises(RuntimeError, match="DATABASE_ROLE_MODE"):
+        database_role_mode()
+    url = "postgresql+asyncpg:///test?host=%2Ftmp"
+    assert _split_schema(url) == (url, None)
+    assert _split_schema(url + "&schema=public") == (url, "public")
 
 
 async def test_public_queries_do_not_load_related_private_data() -> None:

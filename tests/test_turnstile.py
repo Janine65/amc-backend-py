@@ -15,7 +15,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.database import get_db
+from app.core.database import get_homepage_db
 from app.routers import public
 from app.utils.turnstile import SITEVERIFY_URL, verify_turnstile
 
@@ -62,7 +62,7 @@ def contact_client(
     )
     app = FastAPI()
     app.include_router(public.router)
-    app.dependency_overrides[get_db] = lambda: db
+    app.dependency_overrides[get_homepage_db] = lambda: db
     with TestClient(app) as client:
         yield client, db, mail
 

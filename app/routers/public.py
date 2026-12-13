@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only, raiseload
 
 from app.core.config import get_config
-from app.core.database import get_db
+from app.core.database import get_homepage_db
 from app.core.logging import get_logger
 from app.core.ratelimit import limiter
 from app.models.adressen import Adressen
@@ -51,7 +51,7 @@ async def get_turnstile() -> RetData[TurnstilePublic]:
 
 @router.get("/news", response_model=RetData[list[NewsPublic]])
 async def get_news(
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_homepage_db)],
     limit: int = Query(default=20, ge=1, le=100),
 ) -> RetData[list[NewsPublic]]:
     rows = (
@@ -72,7 +72,7 @@ async def get_news(
 
 @router.get("/berichte", response_model=RetData[list[BerichtPublic]])
 async def get_berichte(
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_homepage_db)],
     limit: int = Query(default=20, ge=1, le=100),
 ) -> RetData[list[BerichtPublic]]:
     rows = (
@@ -94,7 +94,7 @@ async def get_berichte(
 
 
 @router.get("/agenda", response_model=RetData[list[AgendaPublic]])
-async def get_agenda(db: Annotated[AsyncSession, Depends(get_db)]) -> RetData[list[AgendaPublic]]:
+async def get_agenda(db: Annotated[AsyncSession, Depends(get_homepage_db)]) -> RetData[list[AgendaPublic]]:
     today = datetime.now(UTC).date()
     rows = (
         (
@@ -142,7 +142,7 @@ async def get_captcha(request: Request) -> RetData[CaptchaPublic]:
 async def create_anmeldung(
     request: Request,
     body: AnmeldungPublicCreate,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_homepage_db)],
 ) -> RetData[None]:
     # Honeypot ausgefüllt → Bot; stillschweigend "Erfolg" melden
     if body.website:
@@ -232,7 +232,7 @@ async def create_anmeldung(
 
 
 @router.get("/besucher", response_model=RetData[int])
-async def get_besucher(db: Annotated[AsyncSession, Depends(get_db)]) -> RetData[int]:
+async def get_besucher(db: Annotated[AsyncSession, Depends(get_homepage_db)]) -> RetData[int]:
     count = await db.scalar(select(BesucherZaehler.zaehler).where(BesucherZaehler.id == 1))
     return RetData(data=count or 0, message="Besucher")
 
@@ -241,7 +241,7 @@ async def get_besucher(db: Annotated[AsyncSession, Depends(get_db)]) -> RetData[
 @limiter.limit("20/minute")
 async def count_besucher(
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_homepage_db)],
 ) -> RetData[int]:
     """Zählt einen neuen Besucher (atomarer Increment) und liefert den Stand."""
     count = await db.scalar(
@@ -261,7 +261,7 @@ async def count_besucher(
 async def create_kontakt(
     request: Request,
     body: KontaktPublicCreate,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_homepage_db)],
 ) -> RetData[None]:
     # Honeypot ausgefüllt → Bot; stillschweigend "Erfolg" melden
     if body.website:
@@ -322,7 +322,7 @@ async def create_kontakt(
 
 
 @router.get("/jahre", response_model=RetData[list[JahrFreigabePublic]])
-async def get_jahre(db: Annotated[AsyncSession, Depends(get_db)]) -> RetData[list[JahrFreigabePublic]]:
+async def get_jahre(db: Annotated[AsyncSession, Depends(get_homepage_db)]) -> RetData[list[JahrFreigabePublic]]:
     rows = (
         (
             await db.execute(
@@ -360,7 +360,9 @@ def _to_public(row: Clubmeister | Kegelmeister) -> MeisterPublic:
 
 
 @router.get("/clubmeister", response_model=RetData[list[MeisterPublic]])
-async def get_clubmeister(jahr: str, db: Annotated[AsyncSession, Depends(get_db)]) -> RetData[list[MeisterPublic]]:
+async def get_clubmeister(
+    jahr: str, db: Annotated[AsyncSession, Depends(get_homepage_db)]
+) -> RetData[list[MeisterPublic]]:
     await _check_freigabe(db, jahr, "clubmeister")
     rows = (
         (
@@ -387,7 +389,9 @@ async def get_clubmeister(jahr: str, db: Annotated[AsyncSession, Depends(get_db)
 
 
 @router.get("/kegelmeister", response_model=RetData[list[MeisterPublic]])
-async def get_kegelmeister(jahr: str, db: Annotated[AsyncSession, Depends(get_db)]) -> RetData[list[MeisterPublic]]:
+async def get_kegelmeister(
+    jahr: str, db: Annotated[AsyncSession, Depends(get_homepage_db)]
+) -> RetData[list[MeisterPublic]]:
     await _check_freigabe(db, jahr, "kegelmeister")
     rows = (
         (

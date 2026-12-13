@@ -38,7 +38,11 @@ async def setup_auth(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[tuple[htt
             raise HTTPException(status_code=400, detail="Invalid Turnstile")
 
     monkeypatch.setattr(auth, "verify_turnstile", verify_turnstile)
-    engine = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool)
+    engine = create_async_engine(
+        "sqlite+aiosqlite://",
+        poolclass=StaticPool,
+        execution_options={"schema_translate_map": {"system": None}},
+    )
     async with engine.begin() as connection:
         await connection.run_sync(lambda conn: User.__table__.create(conn))
         await connection.run_sync(lambda conn: AuthMfa.__table__.create(conn))
