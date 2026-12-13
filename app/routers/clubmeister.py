@@ -6,7 +6,7 @@ from datetime import UTC, date, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import and_, delete, func, select
+from sqlalchemy import and_, delete, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_config, load_params
@@ -47,7 +47,9 @@ async def find_all_by_jahr(
 async def overview(db: Annotated[AsyncSession, Depends(get_homepage_db)]) -> RetData[list[dict]]:
     params = await load_params()
     year = params.get("CLUBJAHR", "")
-    count = await db.scalar(select(func.count(Clubmeister.id)).where(Clubmeister.jahr == year))
+    count = await db.scalar(
+        text("SELECT anzahl FROM website.clubmeister_uebersicht WHERE jahr = :jahr"), {"jahr": year}
+    )
     return RetData(
         data=[{"label": "Clubmeisterschaft", "value": int(count or 0)}],
         message="Übersicht Clubmeister",

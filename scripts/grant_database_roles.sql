@@ -77,14 +77,29 @@ GRANT SELECT (id, datum, name, beschreibung, istkegeln, istmotorrad, zeit_von, z
     ON verwaltung.anlaesse TO amc_homepage;
 GRANT SELECT (id, name, vorname, email), UPDATE (unsubscribe, "updatedAt") ON verwaltung.adressen TO amc_homepage;
 GRANT SELECT (id, anlassid, email), INSERT ON verwaltung.anlass_anmeldungen TO amc_homepage;
-GRANT SELECT (id, jahr, clubmeister, kegelmeister) ON meisterschaft.jahr_freigabe TO amc_homepage;
-GRANT SELECT (id, jahr, rang, vorname, nachname, punkte, anlaesse, status)
-    ON meisterschaft.clubmeister, meisterschaft.kegelmeister TO amc_homepage;
+REVOKE SELECT ON meisterschaft.jahr_freigabe, meisterschaft.clubmeister, meisterschaft.kegelmeister FROM amc_homepage;
+REVOKE SELECT (id, jahr, clubmeister, kegelmeister, "createdAt", "updatedAt")
+    ON meisterschaft.jahr_freigabe FROM amc_homepage;
+REVOKE SELECT (id, jahr, rang, vorname, nachname, mitgliedid, punkte, anlaesse, werbungen, mitglieddauer,
+               "createdAt", "updatedAt", status)
+    ON meisterschaft.clubmeister FROM amc_homepage;
+REVOKE SELECT (id, jahr, rang, vorname, nachname, mitgliedid, punkte, anlaesse, babeli, "createdAt", "updatedAt", status)
+    ON meisterschaft.kegelmeister FROM amc_homepage;
+DO $$
+BEGIN
+    IF has_any_column_privilege('amc_homepage', 'meisterschaft.jahr_freigabe', 'SELECT')
+       OR has_any_column_privilege('amc_homepage', 'meisterschaft.clubmeister', 'SELECT')
+       OR has_any_column_privilege('amc_homepage', 'meisterschaft.kegelmeister', 'SELECT') THEN
+        RAISE EXCEPTION 'Homepage role still has direct access to ranking tables; check PUBLIC and inherited privileges';
+    END IF;
+END $$;
 GRANT SELECT, INSERT, UPDATE ON website.besucher_zaehler, website.besucher_sitzung TO amc_homepage;
 GRANT SELECT, INSERT ON website.besucher_seite TO amc_homepage;
 GRANT SELECT (id), INSERT ON website.kontakte TO amc_homepage;
 GRANT SELECT ON website.oeffentliche_parameter, website.oeffentliche_geschaeftsjahre TO amc_admin, amc_homepage;
 GRANT SELECT ON website.oeffentliche_news, website.oeffentliche_berichte TO amc_admin, amc_homepage;
+GRANT SELECT ON website.oeffentliche_jahre, website.oeffentliche_clubmeister, website.oeffentliche_kegelmeister,
+    website.clubmeister_uebersicht, website.kegelmeister_uebersicht TO amc_admin, amc_homepage;
 GRANT EXECUTE ON FUNCTION website.adressen_uebersicht(date) TO amc_admin, amc_homepage;
 
 DO $$

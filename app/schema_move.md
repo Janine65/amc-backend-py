@@ -68,9 +68,10 @@ Datenbankzugriffe des Browsers.
 | `verwaltung.anlaesse` | `SELECT` | Agenda ausliefern und Anlass vor einer Anmeldung prüfen |
 | `verwaltung.anlass_anmeldungen` | `SELECT`, `INSERT` | Doppelte Anmeldung prüfen und neue Anmeldung speichern |
 | `verwaltung.adressen` | eingeschränktes `SELECT` auf `id`, `name`, `vorname`, `email`; `UPDATE` auf `unsubscribe`, `updatedAt` | Mitglied bei einer Anmeldung zuordnen und Abmeldung vom E-Mail-Versand speichern |
-| `meisterschaft.jahr_freigabe` | `SELECT` | Freigegebene Meisterschaftsjahre prüfen |
-| `meisterschaft.clubmeister` | `SELECT` | Freigegebene Clubmeister-Rangliste ausliefern |
-| `meisterschaft.kegelmeister` | `SELECT` | Freigegebene Kegelmeister-Rangliste ausliefern |
+| `website.oeffentliche_jahre` | `SELECT` | Freigegebene Meisterschaftsjahre prüfen |
+| `website.oeffentliche_clubmeister` | `SELECT` | Freigegebene Clubmeister-Rangliste ausliefern |
+| `website.oeffentliche_kegelmeister` | `SELECT` | Freigegebene Kegelmeister-Rangliste ausliefern |
+| `website.clubmeister_uebersicht`, `website.kegelmeister_uebersicht` | `SELECT` | Gesamtzahl der Ranglisten-Einträge je Jahr für die öffentlichen Übersichten |
 | `website.besucher_zaehler` | `SELECT`, `UPDATE`, `INSERT` | Zählerstand anzeigen und erhöhen; Zähler bei Bedarf initialisieren |
 | `website.kontakte` | `INSERT`; gegebenenfalls `SELECT` auf `id` für `RETURNING` | Kontaktanfragen aus dem Formular speichern |
 | `website.besucher_sitzung` | `SELECT`, `INSERT`, `UPDATE`; `DELETE` nur für die Aufbewahrungsbereinigung | Besuchersitzungen erfassen, aktualisieren und abgelaufene Daten bereinigen |
@@ -92,12 +93,12 @@ die Besuchersitzungen und Seitenaufrufe verwenden UUIDs.
   auf Mitgliedsdaten zusätzlich reduzieren.
 - Der Abmeldelink verwendet ein gezieltes `UPDATE` und gibt für die
   Protokollierung nur die ID zurück.
-- Öffentliche News und Berichte lesen nur veröffentlichte Zeilen und
-  ausgewählte Spalten über Datenbank-Views. Agenda und Ranglisten laden nur
-  ausgewählte Spalten; die betroffenen Beziehungen werden nicht automatisch geladen.
-  Ranglisten-Nachnamen werden weiterhin im Backend gekürzt. Ein direktes
-  Leserecht auf diese Spalte erlaubt der DB-Rolle jedoch vollständige Namen;
-  eine öffentliche View wäre für eine strengere Grenze erforderlich.
+- Öffentliche News und Berichte lesen nur veröffentlichte Zeilen über
+  Datenbank-Views. Ranglisten-Views enthalten nur aktive Einträge
+  freigegebener Jahre und kürzen Nachnamen bereits in der Datenbank.
+  Separate Übersichtssichten stellen weiterhin Gesamtzahlen für **alle**
+  Einträge je Jahr bereit, auch ohne Freigabe und bei inaktivem Status.
+  Die Agenda wird weiterhin im Backend gefiltert.
 - Besuchersitzungen werden noch als vollständige ORM-Objekte geladen. Die
   tatsächlich ausgeführten Abfragen und Rechte müssen bei der
   Rollenimplementierung geprüft werden.
@@ -228,6 +229,12 @@ allgemeinen Zugriff auf `system.user`.
   direkten Leserechte auf die beiden Tabellen und prüft auf verbleibende
   Zugriffe etwa durch `PUBLIC`. Bei einem Downgrade müssen für eine alte
   Backend-Version auch die vorherigen Tabellenrechte wiederhergestellt werden.
+- Die Revision `0013_public_rankings` ergänzt Sichten für freigegebene
+  Ranglisten und deren Gesamtzahlen. Nach der Migration muss der berechtigte
+  Owner das aktualisierte Rechte-Skript erneut ausführen. Erst das Skript
+  entzieht die bisherigen direkten Leserechte auf die Ranglisten- und
+  Freigabetabellen. Bei einem Downgrade müssen für eine alte Backend-Version
+  auch die vorherigen Tabellenrechte wiederhergestellt werden.
 - Die schreibende Neuberechnung `/clubmeister/calcmeister` ist jetzt wie die
   Kegelmeister-Neuberechnung nur mit Anmeldung erreichbar. Die öffentliche
   Anzeige freigegebener Ranglisten bleibt unverändert.
@@ -240,9 +247,9 @@ allgemeinen Zugriff auf `system.user`.
   die Admin-Verbindung. Es muss vor dem produktiven Rollenbetrieb gesondert
   abgesichert und mit echten Rollen getestet werden. Die zeitgesteuerte
   Bereinigung und der Parameter-Cache verwenden die
-  Admin-Verbindung. Bei Agenda und Ranglisten erfolgt die Filterung weiterhin
-  durch das Backend und ist nicht vollständig durch Datenbank-Views abgesichert.
+  Admin-Verbindung. Bei der Agenda erfolgt die Filterung weiterhin durch das
+  Backend und ist nicht vollständig durch Datenbank-Views abgesichert.
 - Laut Rückmeldung wurde die lokale Datenbank bis einschließlich
-  `0011_public_views` angepasst. `0012_published_content_views` wurde nur in
+  `0012_published_content_views` angepasst. `0013_public_rankings` wurde nur in
   einer isolierten Testdatenbank geprüft; lokale und produktive Systeme müssen
   separat migriert und geprüft werden.

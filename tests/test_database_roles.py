@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
-from fastapi import Request
+from fastapi import HTTPException, Request
 from sqlalchemy import delete, func, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import DBAPIError
@@ -16,7 +16,10 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.models.adressen import Adressen
 from app.models.anlaesse import Anlaesse
 from app.models.bericht import Bericht
+from app.models.clubmeister import Clubmeister
 from app.models.fiscalyear import Fiscalyear
+from app.models.jahr_freigabe import JahrFreigabe
+from app.models.kegelmeister import Kegelmeister
 from app.models.news import News
 from app.models.parameter import Parameter
 from app.routers import adressen, anlaesse, besucher, clubmeister, fiscalyear, kegelmeister, parameter, public
@@ -263,6 +266,122 @@ async def test_homepage_role_runs_public_operations_and_cannot_read_private_data
                 await admin.execute(delete(Fiscalyear).where(Fiscalyear.id == fiscalyear_id))
                 await admin.execute(delete(News).where(News.id.in_(news_ids)))
                 await admin.execute(delete(Bericht).where(Bericht.id.in_(report_ids)))
+                await admin.commit()
+        await homepage_engine.dispose()
+        await admin_engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_homepage_rankings_hide_unreleased_data_and_preserve_counts(monkeypatch: pytest.MonkeyPatch) -> None:
+    admin_url = os.environ.get("ROLE_TEST_ADMIN_URL")
+    homepage_url = os.environ.get("ROLE_TEST_HOMEPAGE_URL")
+    if not admin_url or not homepage_url:
+        pytest.skip("ROLE_TEST_ADMIN_URL and ROLE_TEST_HOMEPAGE_URL are not configured")
+    if any(make_url(url).database != "amc_roles_test" for url in (admin_url, homepage_url)):
+        pytest.fail("Role tests require the dedicated amc_roles_test database")
+
+    admin_engine = create_async_engine(admin_url)
+    homepage_engine = create_async_engine(homepage_url)
+    admin_sessions = async_sessionmaker(admin_engine, expire_on_commit=False)
+    homepage_sessions = async_sessionmaker(homepage_engine, expire_on_commit=False)
+    years = ("8761", "8762", "8763", "8764", "8765")
+    member_id = None
+    try:
+        async with admin_sessions() as admin:
+            now = datetime.now(UTC)
+            member = Adressen(
+                name="Ranking", vorname="Test", adresse="Test", plz=1000, ort="Test", createdAt=now, updatedAt=now
+            )
+            admin.add(member)
+            await admin.flush()
+            member_id = member.id
+            admin.add_all(
+                [
+                    JahrFreigabe(jahr=years[0], clubmeister=True, kegelmeister=False),
+                    JahrFreigabe(jahr=years[1], clubmeister=False, kegelmeister=True),
+                    JahrFreigabe(jahr=years[2], clubmeister=False, kegelmeister=False),
+                    JahrFreigabe(jahr=years[4], clubmeister=True, kegelmeister=True),
+                ]
+            )
+            for model, released, other in (
+                (Clubmeister, years[0], years[1]),
+                (Kegelmeister, years[1], years[0]),
+            ):
+                for rank, surname, status in (
+                    (1, "Muster", True),
+                    (2, "", True),
+                    (3, None, True),
+                    (4, "Geheim", False),
+                ):
+                    admin.add(
+                        model(
+                            jahr=released,
+                            rang=rank,
+                            vorname="Max",
+                            nachname=surname,
+                            mitgliedid=member_id,
+                            punkte=42,
+                            anlaesse=2,
+                            status=status,
+                        )
+                    )
+                for hidden in (other, years[2], years[3]):
+                    admin.add(model(jahr=hidden, rang=1, nachname="Geheim", mitgliedid=member_id, status=True))
+            await admin.commit()
+
+        for router in (clubmeister, kegelmeister):
+            monkeypatch.setattr(router, "load_params", AsyncMock(return_value={"CLUBJAHR": years[0]}))
+        async with homepage_sessions() as db:
+            released_years = (await public.get_jahre(db)).data
+            assert released_years is not None
+            assert [(item.jahr, item.clubmeister, item.kegelmeister) for item in released_years] == [
+                (years[4], True, True),
+                (years[1], False, True),
+                (years[0], True, False),
+            ]
+            for get_ranking, released, hidden in (
+                (public.get_clubmeister, years[0], years[1]),
+                (public.get_kegelmeister, years[1], years[0]),
+            ):
+                ranking = (await get_ranking(released, db)).data
+                assert ranking is not None
+                assert [item.model_dump() for item in ranking] == [
+                    {"rang": 1, "vorname": "Max", "nachname": "M.", "punkte": 42, "anlaesse": 2},
+                    {"rang": 2, "vorname": "Max", "nachname": None, "punkte": 42, "anlaesse": 2},
+                    {"rang": 3, "vorname": "Max", "nachname": None, "punkte": 42, "anlaesse": 2},
+                ]
+                for jahr in (hidden, years[2], years[3]):
+                    with pytest.raises(HTTPException) as exc:
+                        await get_ranking(jahr, db)
+                    assert exc.value.status_code == 404
+                assert (await get_ranking(years[4], db)).data == []
+            assert (await clubmeister.overview(db)).data == [{"label": "Clubmeisterschaft", "value": 4}]
+            assert (await kegelmeister.overview(db)).data == [{"label": "Kegelmeisterschaft", "value": 1}]
+            for view, hidden in (
+                ("website.oeffentliche_clubmeister", years[1]),
+                ("website.oeffentliche_kegelmeister", years[0]),
+            ):
+                for jahr in (hidden, years[2], years[3]):
+                    assert await db.scalar(text(f"SELECT count(*) FROM {view} WHERE jahr = :jahr"), {"jahr": jahr}) == 0
+            for router in (clubmeister, kegelmeister):
+                monkeypatch.setattr(router, "load_params", AsyncMock(return_value={"CLUBJAHR": years[4]}))
+                empty_overview = (await router.overview(db)).data
+                assert empty_overview is not None and empty_overview[0]["value"] == 0
+            for table in (
+                "meisterschaft.jahr_freigabe",
+                "meisterschaft.clubmeister",
+                "meisterschaft.kegelmeister",
+            ):
+                with pytest.raises(DBAPIError):
+                    await db.execute(text(f"SELECT jahr FROM {table}"))
+                await db.rollback()
+    finally:
+        if member_id is not None:
+            async with admin_sessions() as admin:
+                await admin.execute(delete(Clubmeister).where(Clubmeister.jahr.in_(years)))
+                await admin.execute(delete(Kegelmeister).where(Kegelmeister.jahr.in_(years)))
+                await admin.execute(delete(JahrFreigabe).where(JahrFreigabe.jahr.in_(years)))
+                await admin.execute(delete(Adressen).where(Adressen.id == member_id))
                 await admin.commit()
         await homepage_engine.dispose()
         await admin_engine.dispose()

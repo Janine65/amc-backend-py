@@ -8,10 +8,10 @@ from __future__ import annotations
 
 import html
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from sqlalchemy import and_, func, or_, select, text, update
+from sqlalchemy import and_, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only, raiseload
 
@@ -23,9 +23,6 @@ from app.models.adressen import Adressen
 from app.models.anlaesse import Anlaesse
 from app.models.anlass_anmeldung import AnlassAnmeldung
 from app.models.besucher import BesucherZaehler
-from app.models.clubmeister import Clubmeister
-from app.models.jahr_freigabe import JahrFreigabe
-from app.models.kegelmeister import Kegelmeister
 from app.models.kontakt import Kontakt
 from app.schemas.anlass_anmeldung import AnmeldungPublicCreate
 from app.schemas.bericht import BerichtPublic
@@ -309,39 +306,26 @@ async def create_kontakt(
 @router.get("/jahre", response_model=RetData[list[JahrFreigabePublic]])
 async def get_jahre(db: Annotated[AsyncSession, Depends(get_homepage_db)]) -> RetData[list[JahrFreigabePublic]]:
     rows = (
+        await db.execute(
+            text("SELECT jahr, clubmeister, kegelmeister FROM website.oeffentliche_jahre ORDER BY jahr DESC")
+        )
+    ).mappings()
+    return RetData(data=[JahrFreigabePublic.model_validate(dict(row)) for row in rows], message="Freigegebene Jahre")
+
+
+async def _check_freigabe(db: AsyncSession, jahr: str, art: Literal["clubmeister", "kegelmeister"]) -> None:
+    freigabe = (
         (
             await db.execute(
-                select(JahrFreigabe)
-                .options(load_only(JahrFreigabe.jahr, JahrFreigabe.clubmeister, JahrFreigabe.kegelmeister))
-                .where(or_(JahrFreigabe.clubmeister.is_(True), JahrFreigabe.kegelmeister.is_(True)))
-                .order_by(JahrFreigabe.jahr.desc())
+                text("SELECT clubmeister, kegelmeister FROM website.oeffentliche_jahre WHERE jahr = :jahr"),
+                {"jahr": jahr},
             )
         )
-        .scalars()
-        .all()
+        .mappings()
+        .first()
     )
-    return RetData(data=[JahrFreigabePublic.model_validate(r) for r in rows], message="Freigegebene Jahre")
-
-
-async def _check_freigabe(db: AsyncSession, jahr: str, art: str) -> None:
-    freigabe = await db.scalar(
-        select(JahrFreigabe)
-        .options(load_only(JahrFreigabe.jahr, JahrFreigabe.clubmeister, JahrFreigabe.kegelmeister))
-        .where(JahrFreigabe.jahr == jahr)
-    )
-    if freigabe is None or not getattr(freigabe, art):
+    if freigabe is None or not freigabe[art]:
         raise HTTPException(status_code=404, detail="Dieses Jahr ist nicht freigegeben.")
-
-
-def _to_public(row: Clubmeister | Kegelmeister) -> MeisterPublic:
-    """Nachname aus Datenschutzgründen auf den ersten Buchstaben kürzen."""
-    return MeisterPublic(
-        rang=row.rang,
-        vorname=row.vorname,
-        nachname=f"{row.nachname[0]}." if row.nachname else None,
-        punkte=row.punkte,
-        anlaesse=row.anlaesse,
-    )
 
 
 @router.get("/clubmeister", response_model=RetData[list[MeisterPublic]])
@@ -350,27 +334,15 @@ async def get_clubmeister(
 ) -> RetData[list[MeisterPublic]]:
     await _check_freigabe(db, jahr, "clubmeister")
     rows = (
-        (
-            await db.execute(
-                select(Clubmeister)
-                .options(
-                    load_only(
-                        Clubmeister.rang,
-                        Clubmeister.vorname,
-                        Clubmeister.nachname,
-                        Clubmeister.punkte,
-                        Clubmeister.anlaesse,
-                    ),
-                    raiseload("*"),
-                )
-                .where(and_(Clubmeister.jahr == jahr, Clubmeister.status.is_(True)))
-                .order_by(Clubmeister.rang.asc())
-            )
+        await db.execute(
+            text(
+                "SELECT rang, vorname, nachname, punkte, anlaesse FROM website.oeffentliche_clubmeister "
+                "WHERE jahr = :jahr ORDER BY rang ASC"
+            ),
+            {"jahr": jahr},
         )
-        .scalars()
-        .all()
-    )
-    return RetData(data=[_to_public(r) for r in rows], message="Clubmeisterschaft")
+    ).mappings()
+    return RetData(data=[MeisterPublic.model_validate(dict(row)) for row in rows], message="Clubmeisterschaft")
 
 
 @router.get("/kegelmeister", response_model=RetData[list[MeisterPublic]])
@@ -379,24 +351,12 @@ async def get_kegelmeister(
 ) -> RetData[list[MeisterPublic]]:
     await _check_freigabe(db, jahr, "kegelmeister")
     rows = (
-        (
-            await db.execute(
-                select(Kegelmeister)
-                .options(
-                    load_only(
-                        Kegelmeister.rang,
-                        Kegelmeister.vorname,
-                        Kegelmeister.nachname,
-                        Kegelmeister.punkte,
-                        Kegelmeister.anlaesse,
-                    ),
-                    raiseload("*"),
-                )
-                .where(and_(Kegelmeister.jahr == jahr, Kegelmeister.status.is_(True)))
-                .order_by(Kegelmeister.rang.asc())
-            )
+        await db.execute(
+            text(
+                "SELECT rang, vorname, nachname, punkte, anlaesse FROM website.oeffentliche_kegelmeister "
+                "WHERE jahr = :jahr ORDER BY rang ASC"
+            ),
+            {"jahr": jahr},
         )
-        .scalars()
-        .all()
-    )
-    return RetData(data=[_to_public(r) for r in rows], message="Kegelmeisterschaft")
+    ).mappings()
+    return RetData(data=[MeisterPublic.model_validate(dict(row)) for row in rows], message="Kegelmeisterschaft")

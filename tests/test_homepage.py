@@ -89,6 +89,7 @@ async def test_public_queries_do_not_load_related_private_data() -> None:
     )
     try:
         with engine.begin() as conn:
+            conn.exec_driver_sql("ATTACH DATABASE ':memory:' AS website")
             conn.exec_driver_sql(
                 "CREATE TABLE anlaesse (id INTEGER PRIMARY KEY, datum DATE, name TEXT, beschreibung TEXT, "
                 "istkegeln BOOLEAN, istmotorrad BOOLEAN, zeit_von TIME, zeit_bis TIME, ort TEXT, "
@@ -98,15 +99,14 @@ async def test_public_queries_do_not_load_related_private_data() -> None:
                 "INSERT INTO anlaesse VALUES (1, '2999-01-01', 'Ausflug', NULL, 0, 0, NULL, NULL, NULL, 1, 0)"
             )
             conn.exec_driver_sql(
-                "CREATE TABLE jahr_freigabe (id INTEGER PRIMARY KEY, jahr TEXT, clubmeister BOOLEAN, "
-                "kegelmeister BOOLEAN)"
+                "CREATE TABLE website.oeffentliche_jahre (jahr TEXT, clubmeister BOOLEAN, kegelmeister BOOLEAN)"
             )
-            conn.exec_driver_sql("INSERT INTO jahr_freigabe VALUES (1, '2026', 1, 0)")
+            conn.exec_driver_sql("INSERT INTO website.oeffentliche_jahre VALUES ('2026', 1, 0)")
             conn.exec_driver_sql(
-                "CREATE TABLE clubmeister (id INTEGER PRIMARY KEY, jahr TEXT, rang INTEGER, vorname TEXT, "
-                "nachname TEXT, punkte INTEGER, anlaesse INTEGER, status BOOLEAN)"
+                "CREATE TABLE website.oeffentliche_clubmeister (jahr TEXT, rang INTEGER, vorname TEXT, "
+                "nachname TEXT, punkte INTEGER, anlaesse INTEGER)"
             )
-            conn.exec_driver_sql("INSERT INTO clubmeister VALUES (1, '2026', 1, 'Max', 'Muster', 42, 2, 1)")
+            conn.exec_driver_sql("INSERT INTO website.oeffentliche_clubmeister VALUES ('2026', 1, 'Max', 'M.', 42, 2)")
         with Session(engine) as session:
             db = AsyncMock(spec=AsyncSession)
             db.execute.side_effect = session.execute
