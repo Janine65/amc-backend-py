@@ -24,7 +24,16 @@ Revision `0014_public_events` ergänzt eingeschränkte Sichten für Agenda und
 Anmeldung sowie eine Funktion für die Anlassübersicht. Revision
 `0015_public_addresses` begrenzt die Mitgliedszuordnung und E-Mail-Abmeldung
 auf Datenbankfunktionen. `0016_password_reset` ergänzt einmalige Reset-Tokens
-und eine Sitzungsversionsnummer für Benutzer.
+und eine Sitzungsversionsnummer für Benutzer. `0017_journal_trigger_schema`
+aktualisiert den Tabellenverweis in der vorhandenen Funktion
+`public."setJournalNo"`; das Migrationskonto muss deren Eigentümer sein.
+Beim Downgrade wird der alte Verweis wiederhergestellt und funktioniert erst
+nach der Rückmigration der Tabellen nach `public`.
+`0018_journal_extract_year` ersetzt in `public."setJournalNo"` und
+`public."setYear"` die Aufrufe der Hilfsfunktion `year(...)` durch
+`EXTRACT(YEAR FROM ...)`. Das Migrationskonto muss Eigentümer beider
+Triggerfunktionen sein. Die Hilfsfunktion `public.year` bleibt für den
+Downgrade bestehen; die aktualisierten Trigger benötigen sie nicht mehr.
 
 **Vor dem Start dieser Version** die Migration während eines Wartungsfensters
 mit einem geeigneten Migrationskonto ausführen. Zuerst ein Backup erstellen

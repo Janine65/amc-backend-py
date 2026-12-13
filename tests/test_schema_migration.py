@@ -9,6 +9,7 @@ from alembic.operations import Operations
 from alembic.script import ScriptDirectory
 from sqlalchemy import text
 from sqlalchemy.engine import Connection, make_url
+from sqlalchemy.exc import DBAPIError, ProgrammingError
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.models import Base
@@ -39,6 +40,10 @@ async def test_schema_migration_preserves_data_sequences_and_foreign_keys() -> N
     assert addresses_revision is not None
     reset_revision = script.get_revision("0016_password_reset")
     assert reset_revision is not None
+    trigger_revision = script.get_revision("0017_journal_trigger_schema")
+    assert trigger_revision is not None
+    extract_revision = script.get_revision("0018_journal_extract_year")
+    assert extract_revision is not None
 
     def run_migration(conn: Connection, module: object, operation: str) -> None:
         with Operations.context(MigrationContext.configure(conn)):
@@ -70,6 +75,42 @@ async def test_schema_migration_preserves_data_sequences_and_foreign_keys() -> N
                 await translated.run_sync(Base.metadata.create_all)
                 await conn.execution_options(schema_translate_map=None)
                 await conn.execute(text('ALTER TABLE public."user" DROP COLUMN session_version'))
+                await conn.run_sync(run_migration, trigger_revision.module, "upgrade")
+                await conn.run_sync(run_migration, extract_revision.module, "upgrade")
+                await conn.execute(
+                    text(
+                        "CREATE FUNCTION public.year(date) RETURNS integer LANGUAGE sql IMMUTABLE "
+                        "AS $$ SELECT EXTRACT(YEAR FROM $1)::integer $$"
+                    )
+                )
+                await conn.execute(
+                    text(
+                        'CREATE FUNCTION public."setJournalNo"() RETURNS trigger LANGUAGE plpgsql AS $$ '
+                        "DECLARE new_journalno integer; BEGIN IF NEW.journalno IS NULL THEN "
+                        "SELECT max(journalno) INTO new_journalno FROM public.journal j "
+                        "WHERE year(j.date) = year(NEW.date); NEW.journalno = new_journalno + 1; "
+                        "END IF; RETURN NEW; END $$"
+                    )
+                )
+                await conn.execute(
+                    text(
+                        "CREATE TRIGGER journal_journalno BEFORE INSERT ON public.journal "
+                        'FOR EACH ROW EXECUTE FUNCTION public."setJournalNo"()'
+                    )
+                )
+                await conn.execute(
+                    text(
+                        'CREATE FUNCTION public."setYear"() RETURNS trigger LANGUAGE plpgsql AS $$ '
+                        'BEGIN NEW."year" = year(NEW.date); RETURN NEW; END $$'
+                    )
+                )
+                await conn.execute(
+                    text(
+                        "CREATE TRIGGER journal_year BEFORE INSERT OR UPDATE ON public.journal "
+                        'FOR EACH ROW EXECUTE FUNCTION public."setYear"()'
+                    )
+                )
+                await conn.execute(text("INSERT INTO public.fiscalyear (year) VALUES (2026), (2027)"))
                 await conn.execute(
                     text(
                         "INSERT INTO public.news (titel, text, datum, publiziert) "
@@ -83,6 +124,46 @@ async def test_schema_migration_preserves_data_sequences_and_foreign_keys() -> N
                 await conn.run_sync(run_migration, events_revision.module, "upgrade")
                 await conn.run_sync(run_migration, addresses_revision.module, "upgrade")
                 await conn.run_sync(run_migration, reset_revision.module, "upgrade")
+                await conn.execute(text("INSERT INTO buchhaltung.journal (date, journalno) VALUES ('2026-01-01', 41)"))
+                async with conn.begin_nested() as failed_insert:
+                    with pytest.raises(ProgrammingError, match='relation "public.journal" does not exist'):
+                        await conn.execute(text("INSERT INTO buchhaltung.journal (date) VALUES ('2026-01-02')"))
+                    await failed_insert.rollback()
+                await conn.run_sync(run_migration, trigger_revision.module, "upgrade")
+                assert (
+                    await conn.scalar(
+                        text("INSERT INTO buchhaltung.journal (date) VALUES ('2026-01-02') RETURNING journalno")
+                    )
+                    == 42
+                )
+                async with conn.begin_nested() as unexpected_definition:
+                    await conn.execute(
+                        text(
+                            'CREATE OR REPLACE FUNCTION public."setJournalNo"() RETURNS trigger '
+                            "LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$"
+                        )
+                    )
+                    with pytest.raises(DBAPIError, match="Unexpected setJournalNo definition"):
+                        await conn.run_sync(run_migration, trigger_revision.module, "upgrade")
+                    await unexpected_definition.rollback()
+                await conn.execute(text("SET LOCAL search_path = pg_catalog"))
+                async with conn.begin_nested() as missing_helper:
+                    with pytest.raises(ProgrammingError, match="function year\\(date\\) does not exist"):
+                        await conn.execute(text("INSERT INTO buchhaltung.journal (date) VALUES ('2026-01-03')"))
+                    await missing_helper.rollback()
+                await conn.run_sync(run_migration, extract_revision.module, "upgrade")
+                assert (
+                    await conn.execute(
+                        text("INSERT INTO buchhaltung.journal (date) VALUES ('2026-01-03') RETURNING journalno, year")
+                    )
+                ).one() == (43, 2026)
+                assert (
+                    await conn.scalar(
+                        text("UPDATE buchhaltung.journal SET date = '2027-01-03' WHERE journalno = 43 RETURNING year")
+                    )
+                    == 2027
+                )
+                await conn.execute(text('SET LOCAL search_path = "$user", public'))
                 public_grants = await conn.scalar(
                     text(
                         "SELECT count(*) FROM ("
@@ -141,6 +222,8 @@ async def test_schema_migration_preserves_data_sequences_and_foreign_keys() -> N
                     ).scalars()
                 )
                 assert targets == {"verwaltung.adressen", "verwaltung.anlaesse"}
+                await conn.run_sync(run_migration, extract_revision.module, "downgrade")
+                await conn.run_sync(run_migration, trigger_revision.module, "downgrade")
                 await conn.run_sync(run_migration, reset_revision.module, "downgrade")
                 await conn.run_sync(run_migration, addresses_revision.module, "downgrade")
                 await conn.run_sync(run_migration, events_revision.module, "downgrade")
@@ -148,6 +231,12 @@ async def test_schema_migration_preserves_data_sequences_and_foreign_keys() -> N
                 await conn.run_sync(run_migration, published_revision.module, "downgrade")
                 await conn.run_sync(run_migration, views_revision.module, "downgrade")
                 await conn.run_sync(run_migration, migration, "downgrade")
+                assert (
+                    await conn.scalar(
+                        text("INSERT INTO public.journal (date) VALUES ('2026-01-03') RETURNING journalno")
+                    )
+                    == 43
+                )
                 assert await conn.scalar(text("SELECT count(*) FROM public.news")) == 2
                 assert (
                     await conn.scalar(
