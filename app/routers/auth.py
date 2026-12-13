@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.security import create_access_token, decode_access_token, is_development, verify_password
+from app.core.security import create_access_token, decode_access_token, mfa_bypass_allowed, verify_password
 from app.dependencies import CurrentUser, oauth2_scheme
 from app.models.auth_mfa import AuthMfa
 from app.models.user import User
@@ -79,7 +79,7 @@ async def login(
     if user is None or not verify_password(body.password, user.password):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Login failed")
 
-    if is_development():
+    if mfa_bypass_allowed():
         user.last_login = datetime.now(UTC)
         await db.flush()
         token = create_access_token({"userId": user.id, "development_login": True, "session_version": user.session_version})

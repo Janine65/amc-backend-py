@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.security import decode_access_token, is_development
+from app.core.security import decode_access_token, mfa_bypass_allowed
 from app.models.auth_mfa import AuthMfa
 from app.models.user import User
 
@@ -32,7 +32,7 @@ async def get_current_user(
         ) from exc
 
     user_id = payload.get("userId")
-    development_token = payload.get("development_login") is True and is_development()
+    development_token = payload.get("development_login") is True and mfa_bypass_allowed()
     if user_id is None or (payload.get("mfa") is not True and not development_token):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

@@ -160,11 +160,22 @@ async def test_turnstile_rejected_before_password_verification(setup_auth: tuple
     mail.assert_not_awaited()
 
 
-async def test_development_bypass_does_not_create_production_tokens(
-    setup_auth: tuple[httpx.AsyncClient, AsyncMock], monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("environment", ["development", "test"])
+async def test_nonproduction_bypass_does_not_create_production_tokens(
+    setup_auth: tuple[httpx.AsyncClient, AsyncMock], monkeypatch: pytest.MonkeyPatch, environment: str
 ) -> None:
     client, mail = setup_auth
-    monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.setenv("APP_ENV", environment)
+    invalid_turnstile = await client.post(
+        "/auth/login",
+        json={"email": "test@example.com", "password": "test-password", "turnstile_token": "invalid"},
+    )
+    assert invalid_turnstile.status_code == 400
+    wrong_password = await client.post(
+        "/auth/login",
+        json={"email": "test@example.com", "password": "wrong", "turnstile_token": "valid"},
+    )
+    assert wrong_password.status_code == 401
     response = await client.post(
         "/auth/login",
         json={"email": "test@example.com", "password": "test-password", "turnstile_token": "valid"},
@@ -178,15 +189,19 @@ async def test_development_bypass_does_not_create_production_tokens(
     token = refreshed.json()["cookie"]["accessToken"]
     assert decode_access_token(token).get("mfa") is None
     mail.assert_not_awaited()
+    monkeypatch.setenv("NODE_ENV", "production")
+    assert (await client.get("/protected", headers={"Authorization": f"Bearer {token}"})).status_code == 401
+    monkeypatch.delenv("NODE_ENV")
     monkeypatch.setenv("APP_ENV", "production")
     assert (await client.get("/protected", headers={"Authorization": f"Bearer {token}"})).status_code == 401
 
 
-async def test_production_node_env_cannot_enable_development_bypass(
-    setup_auth: tuple[httpx.AsyncClient, AsyncMock], monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("environment", ["development", "test"])
+async def test_production_node_env_cannot_enable_nonproduction_bypass(
+    setup_auth: tuple[httpx.AsyncClient, AsyncMock], monkeypatch: pytest.MonkeyPatch, environment: str
 ) -> None:
     client, mail = setup_auth
-    monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.setenv("APP_ENV", environment)
     monkeypatch.setenv("NODE_ENV", "production")
     assert (await start(client))["stage"] == "email"
     mail.assert_awaited_once()

@@ -157,9 +157,11 @@ den Schlüssel manuell eingeben und mit einem App-Code bestätigen. Der QR-Code
 wird nicht über einen externen Dienst erzeugt. Die einmalig angezeigten
 Wiederherstellungscodes sicher aufbewahren.
 
-Nur bei explizitem `APP_ENV=development` ist 2FA deaktiviert; Turnstile bleibt
-erforderlich. `NODE_ENV=production` schliesst diese Ausnahme aus. Entwicklungs-
-Tokens werden in Produktion nicht akzeptiert. Für lokale Turnstile-Tests ein
+Bei explizitem `APP_ENV=development` oder `APP_ENV=test` ist 2FA deaktiviert;
+Passwort und Turnstile bleiben erforderlich. `NODE_ENV=production` schliesst
+diese Ausnahme aus. Entwicklungs- und Test-Tokens werden in Produktion nicht
+akzeptiert. Der Testmodus darf daher nicht produktiv eingesetzt werden.
+Für lokale Turnstile-Tests ein
 geeignetes Cloudflare-Test-Widget und den passenden Hostnamen konfigurieren.
 Ohne Konfiguration ist die Anmeldung gesperrt. Der bisherige OAuth2-
 Passwort-Endpunkt `/auth/token` ist deaktiviert, da er 2FA umgehen würde.

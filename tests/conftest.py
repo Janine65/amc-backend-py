@@ -43,9 +43,9 @@ def login_credentials() -> dict[str, str]:
 
 @pytest.fixture(scope="session")
 def access_token(client: TestClient, login_credentials: dict[str, str]) -> str:
-    from app.core.security import is_development
+    from app.core.security import mfa_bypass_allowed
 
-    if not is_development() and not os.environ.get("LOGIN_TOTP_SECRET"):
+    if not mfa_bypass_allowed() and not os.environ.get("LOGIN_TOTP_SECRET"):
         pytest.skip("LOGIN_TOTP_SECRET ist für 2FA-Integrationstests erforderlich")
     with patch("app.routers.auth.verify_turnstile", new_callable=AsyncMock), patch(
         "app.routers.auth.send_mail", new_callable=AsyncMock

@@ -21,6 +21,10 @@ def is_development() -> bool:
     return os.environ.get("APP_ENV") == "development" and os.environ.get("NODE_ENV") != "production"
 
 
+def mfa_bypass_allowed() -> bool:
+    return os.environ.get("APP_ENV") in ("development", "test") and os.environ.get("NODE_ENV") != "production"
+
+
 def get_jwt_secret() -> str:
     secret = os.environ.get("JWT_SECRET")
     if not secret or len(secret) < 32:
