@@ -6,6 +6,8 @@ Die Anwendungstabellen sollen nicht mehr im PostgreSQL-Schema `public` liegen,
 sondern nach fachlichen Zuständigkeiten aufgeteilt werden. Das Schema `public`
 muss dafür nicht gelöscht werden; es kann bestehen bleiben, ohne
 Anwendungstabellen zu enthalten.
+Die Alembic-Versionsverwaltung `public.alembic_version` bleibt als
+Migrationsmetadatum in `public`; diese Tabelle ist keine Anwendungstabelle.
 
 ## Vorgeschlagene Aufteilung
 
@@ -82,6 +84,7 @@ Datenbankzugriffe des Browsers.
 | `website.oeffentliche_parameter` | `SELECT` | Bisher öffentlich ausgegebene Parameterfelder über eine View lesen |
 | `website.oeffentliche_geschaeftsjahre` | `SELECT` | Bisher öffentlich ausgegebene Geschäftsjahrfelder über eine View lesen |
 | `website.adressen_uebersicht(date)` | `EXECUTE` | Nur aggregierte Adresszahlen über eine Funktion lesen |
+| `website.passwort_reset_anfordern(text,text)` | `EXECUTE` | Reset-Token-Digest für ein vorhandenes Benutzerkonto speichern |
 
 Für `anlass_anmeldungen` und `kontakte` benötigt die Rolle zusätzlich
 `USAGE` auf den zugehörigen ID-Sequenzen, sofern diese Tabellen ihre IDs über
@@ -108,13 +111,10 @@ die Besuchersitzungen und Seitenaufrufe verwenden UUIDs.
   bisherigen Verhaltens auch freigegebenes Nachkegeln und liefert nur
   die für die Anmeldung benötigten Felder. Die Anlassübersicht zählt weiterhin
   unabhängig vom Status.
-- Besuchersitzungen werden noch als vollständige ORM-Objekte geladen. Die
-  tatsächlich ausgeführten Abfragen und Rechte müssen bei der
-  Rollenimplementierung geprüft werden.
+- Besuchersitzungen werden als vollständige ORM-Objekte geladen. Die Homepage-
+  Rolle hat dafür die benötigten Lese- und Schreibrechte.
 - Die Aufbewahrungsbereinigung der Besuchersitzungen läuft als Hintergrundjob
-  über eine eigene Session. Falls sie nicht mit `amc_homepage` laufen soll,
-  braucht sie eine separate, eng begrenzte Berechtigung für das Löschen
-  abgelaufener Besucherdaten.
+  über eine eigene Admin-Session; die Homepage-Rolle darf sie nicht löschen.
 
 Die Homepage-Rolle sollte keine Rechte auf `buchhaltung` und keine
 Leserechte auf `system.user`, `system.sessions` oder `system.auth_mfa`
@@ -143,14 +143,6 @@ Der frühere öffentliche `GET /user/newpass/{email}` ist deaktiviert (HTTP 410)
 Die öffentliche Reset-Anforderung verwendet eine eingeschränkte Funktion,
 die Bestätigung mit einmaligem Token die Admin-Verbindung. Die Homepage-Rolle
 erhält keine direkten Rechte auf `system.user` oder `system.password_reset`.
-
-## Offene Entscheidungen
-
-- Wie werden bisher ohne Login erreichbare Verwaltungsabfragen mit
-  eingeschränkten DB-Rechten umgesetzt?
-- Wie sollen Mitgliedszuordnung und E-Mail-Abmeldung mit minimalen
-  Adressberechtigungen konkret umgesetzt werden?
-- Welche Rolle übernimmt die zeitgesteuerte Bereinigung der Besucherdaten?
 
 ## Abgestimmter Umsetzungsplan
 
@@ -286,6 +278,12 @@ allgemeinen Zugriff auf `system.user`.
 - Die zeitgesteuerte Bereinigung und der Parameter-Cache verwenden weiterhin
   die Admin-Verbindung. Vor produktivem Rollenbetrieb bleiben eine Prüfung
   der Rechte und ein Test der Gesamtanwendung in der Zielumgebung erforderlich.
+- Ein isolierter PostgreSQL-Test mit beiden Laufzeitrollen prüft über die
+  tatsächliche HTTP-Middleware die Rollenauswahl, MFA-Anmeldung und den
+  Passwort-Reset einschliesslich Widerruf des bisherigen Zugangstokens.
+  Weitere HTTP-Tests prüfen öffentliche Abfragen und administrative
+  Schreibzugriffe im Dual-Modus. Diese Tests ersetzen keine Prüfung der
+  konkreten lokalen beziehungsweise produktiven Datenbank und Konfiguration.
 - Laut Rückmeldung wurde die lokale Datenbank bis einschließlich
   `0012_published_content_views` angepasst. Der lokale Stand der Revisionen
   `0013_public_rankings` und `0014_public_events` ist nicht gesondert bestätigt.

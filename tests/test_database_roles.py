@@ -1,13 +1,19 @@
 """Optional integration checks against a disposable PostgreSQL role-test database."""
 
 import os
+import re
+from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
+import httpx
+import pyotp
 import pytest
+from cryptography.fernet import Fernet
 from fastapi import HTTPException, Request
+from pyotp.totp import TOTP
 from sqlalchemy import delete, func, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import DBAPIError
@@ -28,6 +34,126 @@ from app.schemas.anlass_anmeldung import AnmeldungPublicCreate
 from app.schemas.besucher import BesucherAktivitaet, BesucherAufruf
 from app.schemas.kontakt import KontaktPublicCreate
 from app.utils.unsubscribe import make_token
+
+
+@pytest.mark.asyncio
+async def test_dual_mode_http_auth_and_password_reset(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app import main
+    from app.core import database
+    from app.core.security import hash_password
+    from app.models.auth_mfa import AuthMfa
+    from app.models.user import User
+    from app.routers import auth, password_reset
+    from app.utils import mfa
+    from app.utils import password_reset as reset_utils
+
+    admin_url = os.environ.get("ROLE_TEST_ADMIN_URL")
+    homepage_url = os.environ.get("ROLE_TEST_HOMEPAGE_URL")
+    if not admin_url or not homepage_url:
+        pytest.skip("ROLE_TEST_ADMIN_URL and ROLE_TEST_HOMEPAGE_URL are not configured")
+    if any(make_url(url).database != "amc_roles_test" for url in (admin_url, homepage_url)):
+        pytest.fail("Role tests require the dedicated amc_roles_test database")
+
+    monkeypatch.setenv("DATABASE_ROLE_MODE", "dual")
+    monkeypatch.setenv("HOMEPAGE_DATABASE_URL", homepage_url)
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("JWT_SECRET", "test-jwt-secret-with-at-least-thirty-two-characters")
+    monkeypatch.setenv("MFA_ENCRYPTION_KEY", Fernet.generate_key().decode())
+    monkeypatch.setenv("PASSWORD_RESET_SECRET", "test-reset-secret-with-at-least-thirty-two-characters")
+    monkeypatch.setenv("PASSWORD_RESET_URL", "https://example.test/account/reset-password")
+    monkeypatch.setattr(auth, "verify_turnstile", AsyncMock())
+    monkeypatch.setattr(password_reset, "verify_turnstile", AsyncMock())
+    mail = AsyncMock()
+    monkeypatch.setattr(reset_utils, "send_mail", mail)
+
+    admin_engine = create_async_engine(admin_url)
+    homepage_engine = create_async_engine(homepage_url)
+    admin_sessions = async_sessionmaker(admin_engine, expire_on_commit=False)
+    homepage_sessions = async_sessionmaker(homepage_engine, expire_on_commit=False)
+    monkeypatch.setattr(database, "_session_maker", admin_sessions)
+    monkeypatch.setattr(database, "_homepage_session_maker", homepage_sessions)
+    selected_roles: list[tuple[str, str]] = []
+    session_scope = main.db_session_scope
+
+    @asynccontextmanager
+    async def record_session(role):
+        async with session_scope(role) as session:
+            selected_roles.append((role, await session.scalar(text("SELECT current_user"))))
+            yield session
+
+    monkeypatch.setattr(main, "db_session_scope", record_session)
+    email = f"dual-{uuid4().hex}@example.com"
+    secret = pyotp.random_base32()
+    backup = "a" * 32
+    user_id = None
+    try:
+        async with admin_sessions() as db:
+            now = datetime.now(UTC)
+            account = User(
+                name="Dual role test",
+                email=email,
+                role="user",
+                password=hash_password("original-password"),
+                createdAt=now,
+                updatedAt=now,
+            )
+            db.add(account)
+            await db.flush()
+            user_id = account.id
+            db.add(AuthMfa(user_id=user_id, secret=mfa.encrypt_secret(secret), backup_hashes=[mfa.digest(backup)]))
+            await db.commit()
+
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=main.app), base_url="http://test") as client:
+            response = await client.get("/public/news")
+            assert response.status_code == 200
+            assert selected_roles[-1] == ("homepage", "amc_homepage")
+
+            response = await client.post(
+                "/auth/login", json={"email": email, "password": "original-password", "turnstile_token": "valid"}
+            )
+            assert response.status_code == 200 and response.json()["stage"] == "totp"
+            assert selected_roles[-1] == ("admin", "amc_admin")
+            challenge = response.json()["challenge"]
+            response = await client.post("/auth/verify", json={"challenge": challenge, "code": TOTP(secret).now()})
+            assert response.status_code == 200
+            token = response.json()["cookie"]["accessToken"]
+            headers = {"Authorization": f"Bearer {token}"}
+            assert (await client.get(f"/user/{user_id}", headers=headers)).status_code == 200
+            assert selected_roles[-1] == ("admin", "amc_admin")
+
+            response = await client.post(
+                "/auth/password-reset/request", json={"email": email, "turnstile_token": "valid"}
+            )
+            assert response.status_code == 200
+            assert selected_roles[-1] == ("homepage", "amc_homepage")
+            assert mail.await_args is not None
+            match = re.search(r"#([A-Za-z0-9_-]{43})", mail.await_args.kwargs["text"])
+            assert match is not None
+            response = await client.post(
+                "/auth/password-reset/confirm", json={"token": match.group(1), "password": "new-password"}
+            )
+            assert response.status_code == 200
+            assert selected_roles[-1] == ("admin", "amc_admin")
+            assert (await client.get(f"/user/{user_id}", headers=headers)).status_code == 401
+
+            response = await client.post(
+                "/auth/login", json={"email": email, "password": "new-password", "turnstile_token": "valid"}
+            )
+            assert response.status_code == 200 and response.json()["stage"] == "totp"
+            response = await client.post(
+                "/auth/verify", json={"challenge": response.json()["challenge"], "code": backup}
+            )
+            assert response.status_code == 200
+            new_headers = {"Authorization": f"Bearer {response.json()['cookie']['accessToken']}"}
+            assert (await client.get(f"/user/{user_id}", headers=new_headers)).status_code == 200
+    finally:
+        if user_id is not None:
+            async with admin_sessions() as db:
+                await db.execute(delete(AuthMfa).where(AuthMfa.user_id == user_id))
+                await db.execute(delete(User).where(User.id == user_id))
+                await db.commit()
+        await homepage_engine.dispose()
+        await admin_engine.dispose()
 
 
 @pytest.mark.asyncio
