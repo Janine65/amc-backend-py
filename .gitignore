@@ -169,5 +169,6 @@ logs/app.log*
 
 .env.test
 .env.prod
+.env.migration.test
 logs/GeoLite2-Country.mmdb
 GeoIP/GeoLite2-Country.mmdb
