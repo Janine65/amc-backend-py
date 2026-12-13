@@ -73,8 +73,16 @@ BEGIN
         RAISE EXCEPTION 'Homepage role still has direct access to news or berichte; check PUBLIC and inherited privileges';
     END IF;
 END $$;
-GRANT SELECT (id, datum, name, beschreibung, istkegeln, istmotorrad, zeit_von, zeit_bis, ort, status, nachkegeln)
-    ON verwaltung.anlaesse TO amc_homepage;
+REVOKE SELECT ON verwaltung.anlaesse FROM amc_homepage;
+REVOKE SELECT (id, datum, name, beschreibung, punkte, istkegeln, istsamanlass, nachkegeln, istmotorrad,
+               gaeste, anlaesseid, "createdAt", "updatedAt", status, longname, zeit_von, zeit_bis, ort)
+    ON verwaltung.anlaesse FROM amc_homepage;
+DO $$
+BEGIN
+    IF has_any_column_privilege('amc_homepage', 'verwaltung.anlaesse', 'SELECT') THEN
+        RAISE EXCEPTION 'Homepage role still has direct access to events; check PUBLIC and inherited privileges';
+    END IF;
+END $$;
 GRANT SELECT (id, name, vorname, email), UPDATE (unsubscribe, "updatedAt") ON verwaltung.adressen TO amc_homepage;
 GRANT SELECT (id, anlassid, email), INSERT ON verwaltung.anlass_anmeldungen TO amc_homepage;
 REVOKE SELECT ON meisterschaft.jahr_freigabe, meisterschaft.clubmeister, meisterschaft.kegelmeister FROM amc_homepage;
@@ -100,7 +108,9 @@ GRANT SELECT ON website.oeffentliche_parameter, website.oeffentliche_geschaeftsj
 GRANT SELECT ON website.oeffentliche_news, website.oeffentliche_berichte TO amc_admin, amc_homepage;
 GRANT SELECT ON website.oeffentliche_jahre, website.oeffentliche_clubmeister, website.oeffentliche_kegelmeister,
     website.clubmeister_uebersicht, website.kegelmeister_uebersicht TO amc_admin, amc_homepage;
+GRANT SELECT ON website.oeffentliche_agenda, website.anlass_fuer_anmeldung TO amc_admin, amc_homepage;
 GRANT EXECUTE ON FUNCTION website.adressen_uebersicht(date) TO amc_admin, amc_homepage;
+GRANT EXECUTE ON FUNCTION website.anlaesse_uebersicht(date, date, date) TO amc_admin, amc_homepage;
 
 DO $$
 DECLARE

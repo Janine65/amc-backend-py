@@ -385,3 +385,135 @@ async def test_homepage_rankings_hide_unreleased_data_and_preserve_counts(monkey
                 await admin.commit()
         await homepage_engine.dispose()
         await admin_engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_homepage_event_views_preserve_agenda_registration_and_counts(monkeypatch: pytest.MonkeyPatch) -> None:
+    admin_url = os.environ.get("ROLE_TEST_ADMIN_URL")
+    homepage_url = os.environ.get("ROLE_TEST_HOMEPAGE_URL")
+    if not admin_url or not homepage_url:
+        pytest.skip("ROLE_TEST_ADMIN_URL and ROLE_TEST_HOMEPAGE_URL are not configured")
+    if any(make_url(url).database != "amc_roles_test" for url in (admin_url, homepage_url)):
+        pytest.fail("Role tests require the dedicated amc_roles_test database")
+
+    admin_engine = create_async_engine(admin_url)
+    homepage_engine = create_async_engine(homepage_url)
+    admin_sessions = async_sessionmaker(admin_engine, expire_on_commit=False)
+    homepage_sessions = async_sessionmaker(homepage_engine, expire_on_commit=False)
+    today = datetime.now(UTC).date()
+    start, end = date(today.year, 1, 1), date(today.year + 1, 1, 1)
+    event_ids: list[int] = []
+    try:
+        async with admin_sessions() as admin:
+            baseline = (
+                await admin.execute(
+                    select(
+                        func.count().filter(Anlaesse.datum >= start, Anlaesse.datum < end),
+                        func.count().filter(Anlaesse.datum > today, Anlaesse.datum < end),
+                    ).where(Anlaesse.nachkegeln.is_(False), Anlaesse.istmotorrad.is_(False))
+                )
+            ).one()
+            events = [
+                Anlaesse(datum=day, name=name, longname=name, status=status, **flags)
+                for name, day, status, flags in (
+                    ("Heute", today, 1, {}),
+                    ("Morgen", today + timedelta(days=1), 1, {}),
+                    ("Vergangen", today - timedelta(days=1), 1, {}),
+                    ("Entwurf", today + timedelta(days=1), 0, {}),
+                    ("Nachkegeln", today + timedelta(days=1), 1, {"nachkegeln": True}),
+                    ("Kegeln", today + timedelta(days=1), 1, {"istkegeln": True}),
+                    ("Motorrad", today + timedelta(days=1), 1, {"istmotorrad": True}),
+                    ("Jahresende", end, 1, {}),
+                )
+            ]
+            admin.add_all(events)
+            await admin.commit()
+            event_ids = [event.id for event in events]
+            expected_total = baseline[0] + sum(
+                start <= event.datum < end and not event.nachkegeln and not event.istmotorrad for event in events
+            )
+            expected_upcoming = baseline[1] + sum(
+                today < event.datum < end and not event.nachkegeln and not event.istmotorrad for event in events
+            )
+
+        monkeypatch.setattr(anlaesse, "load_params", AsyncMock(return_value={"CLUBJAHR": str(today.year)}))
+        monkeypatch.setattr(public, "verify_turnstile", AsyncMock())
+        monkeypatch.setattr(public, "send_mail", AsyncMock())
+        monkeypatch.setattr(
+            public,
+            "get_config",
+            lambda: SimpleNamespace(raw={"JanineFranken": {"smtp_user": "club@example.com"}}),
+        )
+        request = Request({"type": "http", "method": "POST", "path": "/", "headers": []})
+        async with homepage_sessions() as db:
+            agenda = (await public.get_agenda(db)).data
+            assert agenda is not None
+            own_events = [event for event in agenda if event.id in event_ids]
+            assert {event.id for event in own_events} == {
+                event_ids[0],
+                event_ids[1],
+                event_ids[5],
+                event_ids[6],
+                event_ids[7],
+            }
+            assert [event.datum for event in own_events] == sorted(event.datum for event in own_events)
+            assert next(event for event in own_events if event.id == event_ids[0]).model_dump() == {
+                "id": event_ids[0],
+                "datum": today,
+                "name": "Heute",
+                "beschreibung": None,
+                "istkegeln": False,
+                "istmotorrad": False,
+                "zeit_von": None,
+                "zeit_bis": None,
+                "ort": None,
+            }
+            assert (await anlaesse.get_overview(db)).data == [
+                {"label": "Total Anlässe", "value": expected_total},
+                {"label": "Zukünftige Anlässe", "value": expected_upcoming},
+            ]
+            for index, code in ((2, 404), (3, 404), (5, 400), (6, 400)):
+                with pytest.raises(HTTPException) as exc:
+                    await public.create_anmeldung(
+                        request,
+                        AnmeldungPublicCreate(
+                            anlassid=event_ids[index],
+                            name="Test",
+                            vorname="Max",
+                            email="max@example.com",
+                            turnstile_token="test",
+                        ),
+                        db,
+                    )
+                assert exc.value.status_code == code
+            registration = await public.create_anmeldung(
+                request,
+                AnmeldungPublicCreate(
+                    anlassid=event_ids[4],
+                    name="Test",
+                    vorname="Max",
+                    email="max@example.com",
+                    turnstile_token="test",
+                ),
+                db,
+            )
+            assert registration.message == "Anmeldung erhalten"
+            await db.rollback()
+            for view in ("website.oeffentliche_agenda", "website.anlass_fuer_anmeldung"):
+                assert (
+                    await db.scalar(
+                        text(f"SELECT count(*) FROM {view} WHERE id IN (:past, :draft)"),
+                        {"past": event_ids[2], "draft": event_ids[3]},
+                    )
+                    == 0
+                )
+            with pytest.raises(DBAPIError):
+                await db.execute(text("SELECT id, name FROM verwaltung.anlaesse"))
+            await db.rollback()
+    finally:
+        if event_ids:
+            async with admin_sessions() as admin:
+                await admin.execute(delete(Anlaesse).where(Anlaesse.id.in_(event_ids)))
+                await admin.commit()
+        await homepage_engine.dispose()
+        await admin_engine.dispose()

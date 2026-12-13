@@ -20,6 +20,8 @@ Sichten und eine aggregierte Adressübersicht für öffentliche Endpunkte.
 Revision `0012_published_content_views` ergänzt Sichten für veröffentlichte
 News und Berichte. Revision `0013_public_rankings` beschränkt öffentliche
 Ranglisten auf freigegebene Jahre und aktive Einträge und kürzt Nachnamen.
+Revision `0014_public_events` ergänzt eingeschränkte Sichten für Agenda und
+Anmeldung sowie eine Funktion für die Anlassübersicht.
 
 **Vor dem Start dieser Version** die Migration während eines Wartungsfensters
 mit einem geeigneten Migrationskonto ausführen. Zuerst ein Backup erstellen
@@ -45,11 +47,13 @@ und der Adressfunktion haben. Nach Migrationen mit neuen Sichten muss das
 Rechte-Skript erneut ausgeführt werden. Nach `0012_published_content_views`
 entzieht es der Homepage-Rolle insbesondere den direkten Zugriff auf die
 News- und Berichttabellen; nach `0013_public_rankings` auch auf die
-Ranglisten- und Freigabetabellen. Ein über `PUBLIC` oder Rollenmitgliedschaften
-verbleibender direkter Zugriff führt zum Abbruch; diese Rechte müssen separat
-geprüft werden. Die separaten Übersichtssichten enthalten weiterhin die
+Ranglisten- und Freigabetabellen; nach `0014_public_events` auch auf die
+Anlasstabelle. Ein über `PUBLIC` oder Rollenmitgliedschaften verbleibender
+direkter Zugriff führt zum Abbruch; diese Rechte müssen separat geprüft werden.
+Die separaten Ranglisten-Übersichtssichten enthalten weiterhin die
 Gesamtzahlen aller Ranglisten-Einträge pro Jahr, auch für nicht freigegebene
-Jahre und inaktive Einträge. Passwörter gehören ausschließlich in die geschützte
+Jahre und inaktive Einträge. Die Anlassübersicht zählt ebenfalls weiterhin
+unabhängig vom Status. Passwörter gehören ausschließlich in die geschützte
 Umgebungskonfiguration, nicht in das SQL-Skript. Das Skript ersetzt keine
 Prüfung bestehender Mitgliedschaften und `PUBLIC`-Rechte. Zugangsdaten nur
 auf der Serverseite verwenden.

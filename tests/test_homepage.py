@@ -91,12 +91,11 @@ async def test_public_queries_do_not_load_related_private_data() -> None:
         with engine.begin() as conn:
             conn.exec_driver_sql("ATTACH DATABASE ':memory:' AS website")
             conn.exec_driver_sql(
-                "CREATE TABLE anlaesse (id INTEGER PRIMARY KEY, datum DATE, name TEXT, beschreibung TEXT, "
-                "istkegeln BOOLEAN, istmotorrad BOOLEAN, zeit_von TIME, zeit_bis TIME, ort TEXT, "
-                "status INTEGER, nachkegeln BOOLEAN)"
+                "CREATE TABLE website.oeffentliche_agenda (id INTEGER PRIMARY KEY, datum DATE, name TEXT, "
+                "beschreibung TEXT, istkegeln BOOLEAN, istmotorrad BOOLEAN, zeit_von TIME, zeit_bis TIME, ort TEXT)"
             )
             conn.exec_driver_sql(
-                "INSERT INTO anlaesse VALUES (1, '2999-01-01', 'Ausflug', NULL, 0, 0, NULL, NULL, NULL, 1, 0)"
+                "INSERT INTO website.oeffentliche_agenda VALUES (1, '2999-01-01', 'Ausflug', NULL, 0, 0, NULL, NULL, NULL)"
             )
             conn.exec_driver_sql(
                 "CREATE TABLE website.oeffentliche_jahre (jahr TEXT, clubmeister BOOLEAN, kegelmeister BOOLEAN)"

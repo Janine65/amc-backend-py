@@ -65,7 +65,9 @@ Datenbankzugriffe des Browsers.
 | --- | --- | --- |
 | `website.oeffentliche_news` | `SELECT` | Veröffentlichte News ausliefern |
 | `website.oeffentliche_berichte` | `SELECT` | Veröffentlichte Berichte ausliefern |
-| `verwaltung.anlaesse` | `SELECT` | Agenda ausliefern und Anlass vor einer Anmeldung prüfen |
+| `website.oeffentliche_agenda` | `SELECT` | Aktuelle, freigegebene Agenda ohne Nachkegeln ausliefern |
+| `website.anlass_fuer_anmeldung` | `SELECT` | Aktuellen, freigegebenen Anlass vor einer Anmeldung prüfen |
+| `website.anlaesse_uebersicht(date,date,date)` | `EXECUTE` | Aggregierte Anlasszahlen für die Übersicht lesen |
 | `verwaltung.anlass_anmeldungen` | `SELECT`, `INSERT` | Doppelte Anmeldung prüfen und neue Anmeldung speichern |
 | `verwaltung.adressen` | eingeschränktes `SELECT` auf `id`, `name`, `vorname`, `email`; `UPDATE` auf `unsubscribe`, `updatedAt` | Mitglied bei einer Anmeldung zuordnen und Abmeldung vom E-Mail-Versand speichern |
 | `website.oeffentliche_jahre` | `SELECT` | Freigegebene Meisterschaftsjahre prüfen |
@@ -98,7 +100,11 @@ die Besuchersitzungen und Seitenaufrufe verwenden UUIDs.
   freigegebener Jahre und kürzen Nachnamen bereits in der Datenbank.
   Separate Übersichtssichten stellen weiterhin Gesamtzahlen für **alle**
   Einträge je Jahr bereit, auch ohne Freigabe und bei inaktivem Status.
-  Die Agenda wird weiterhin im Backend gefiltert.
+  Die Agenda ist ebenfalls datenbankseitig nach Datum, Status und Nachkegeln
+  gefiltert. Die gesonderte Anmeldungssicht enthält zur Beibehaltung des
+  bisherigen Verhaltens auch freigegebenes Nachkegeln und liefert nur
+  die für die Anmeldung benötigten Felder. Die Anlassübersicht zählt weiterhin
+  unabhängig vom Status.
 - Besuchersitzungen werden noch als vollständige ORM-Objekte geladen. Die
   tatsächlich ausgeführten Abfragen und Rechte müssen bei der
   Rollenimplementierung geprüft werden.
@@ -235,6 +241,12 @@ allgemeinen Zugriff auf `system.user`.
   entzieht die bisherigen direkten Leserechte auf die Ranglisten- und
   Freigabetabellen. Bei einem Downgrade müssen für eine alte Backend-Version
   auch die vorherigen Tabellenrechte wiederhergestellt werden.
+- Die Revision `0014_public_events` ergänzt getrennte Sichten für Agenda und
+  Anmeldung sowie eine Aggregatfunktion für die Anlassübersicht. Nach der
+  Migration muss der berechtigte Owner das aktualisierte Rechte-Skript erneut
+  ausführen. Erst das Skript entzieht die direkten Leserechte auf die
+  Anlasstabelle. Bei einem Downgrade müssen für eine alte Backend-Version
+  auch die vorherigen Tabellenrechte wiederhergestellt werden.
 - Die schreibende Neuberechnung `/clubmeister/calcmeister` ist jetzt wie die
   Kegelmeister-Neuberechnung nur mit Anmeldung erreichbar. Die öffentliche
   Anzeige freigegebener Ranglisten bleibt unverändert.
@@ -247,9 +259,10 @@ allgemeinen Zugriff auf `system.user`.
   die Admin-Verbindung. Es muss vor dem produktiven Rollenbetrieb gesondert
   abgesichert und mit echten Rollen getestet werden. Die zeitgesteuerte
   Bereinigung und der Parameter-Cache verwenden die
-  Admin-Verbindung. Bei der Agenda erfolgt die Filterung weiterhin durch das
-  Backend und ist nicht vollständig durch Datenbank-Views abgesichert.
+  Admin-Verbindung. Mitgliedszuordnung und E-Mail-Abmeldung verwenden noch
+  direkte, spaltenbegrenzte Adressrechte.
 - Laut Rückmeldung wurde die lokale Datenbank bis einschließlich
-  `0012_published_content_views` angepasst. `0013_public_rankings` wurde nur in
-  einer isolierten Testdatenbank geprüft; lokale und produktive Systeme müssen
-  separat migriert und geprüft werden.
+  `0012_published_content_views` angepasst. Der lokale Stand von
+  `0013_public_rankings` ist nicht gesondert bestätigt.
+  `0014_public_events` wurde nur in einer isolierten Testdatenbank geprüft;
+  lokale und produktive Systeme müssen separat migriert und geprüft werden.

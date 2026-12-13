@@ -13,14 +13,12 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import and_, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import load_only, raiseload
 
 from app.core.config import get_config
 from app.core.database import get_homepage_db
 from app.core.logging import get_logger
 from app.core.ratelimit import limiter
 from app.models.adressen import Adressen
-from app.models.anlaesse import Anlaesse
 from app.models.anlass_anmeldung import AnlassAnmeldung
 from app.models.besucher import BesucherZaehler
 from app.models.kontakt import Kontakt
@@ -77,39 +75,15 @@ async def get_berichte(
 
 @router.get("/agenda", response_model=RetData[list[AgendaPublic]])
 async def get_agenda(db: Annotated[AsyncSession, Depends(get_homepage_db)]) -> RetData[list[AgendaPublic]]:
-    today = datetime.now(UTC).date()
     rows = (
-        (
-            await db.execute(
-                select(Anlaesse)
-                .options(
-                    load_only(
-                        Anlaesse.id,
-                        Anlaesse.datum,
-                        Anlaesse.name,
-                        Anlaesse.beschreibung,
-                        Anlaesse.istkegeln,
-                        Anlaesse.istmotorrad,
-                        Anlaesse.zeit_von,
-                        Anlaesse.zeit_bis,
-                        Anlaesse.ort,
-                    ),
-                    raiseload("*"),
-                )
-                .where(
-                    and_(
-                        Anlaesse.datum >= today,
-                        Anlaesse.status == 1,
-                        Anlaesse.nachkegeln.is_(False),
-                    )
-                )
-                .order_by(Anlaesse.datum.asc())
+        await db.execute(
+            text(
+                "SELECT id, datum, name, beschreibung, istkegeln, istmotorrad, zeit_von, zeit_bis, ort "
+                "FROM website.oeffentliche_agenda ORDER BY datum ASC"
             )
         )
-        .scalars()
-        .all()
-    )
-    return RetData(data=[AgendaPublic.model_validate(r) for r in rows], message="Agenda")
+    ).mappings()
+    return RetData(data=[AgendaPublic.model_validate(dict(row)) for row in rows], message="Agenda")
 
 
 @router.get("/captcha", response_model=RetData[CaptchaPublic])
@@ -133,27 +107,21 @@ async def create_anmeldung(
 
     await verify_turnstile(body.turnstile_token, action="anmeldung")
 
-    anlass = await db.get(
-        Anlaesse,
-        body.anlassid,
-        options=(
-            load_only(
-                Anlaesse.id,
-                Anlaesse.status,
-                Anlaesse.datum,
-                Anlaesse.istkegeln,
-                Anlaesse.istmotorrad,
-                Anlaesse.name,
-            ),
-            raiseload("*"),
-        ),
+    anlass = (
+        (
+            await db.execute(
+                text("SELECT datum, name, istkegeln, istmotorrad FROM website.anlass_fuer_anmeldung WHERE id = :id"),
+                {"id": body.anlassid},
+            )
+        )
+        .mappings()
+        .first()
     )
-    today = datetime.now(UTC).date()
-    if anlass is None or anlass.status != 1 or anlass.datum < today:
+    if anlass is None:
         raise HTTPException(status_code=404, detail="Anlass nicht gefunden oder bereits vorbei.")
-    if anlass.istkegeln:
+    if anlass["istkegeln"]:
         raise HTTPException(status_code=400, detail="Für Kegel-Anlässe ist keine Anmeldung nötig.")
-    if anlass.istmotorrad:
+    if anlass["istmotorrad"]:
         raise HTTPException(status_code=400, detail="Für Motorrad-Anlässe ist keine Anmeldung nötig.")
 
     existing = await db.scalar(
@@ -199,7 +167,7 @@ async def create_anmeldung(
     signature = cfg.raw.get("defaultEmail", "JanineFranken")
     smtp_cfg = (cfg.raw or {}).get(signature)
 
-    message = f"<p>{body.vorname} {body.name} hat sich für den Anlass {anlass.name} am {anlass.datum.strftime('%d.%m.%Y')} angemeldet.</p>"
+    message = f"<p>{body.vorname} {body.name} hat sich für den Anlass {anlass['name']} am {anlass['datum'].strftime('%d.%m.%Y')} angemeldet.</p>"
     if adresse_id is None:
         message += "<p>Auf der Datenbank konnte keine passende Adresse mit diesem Namen, Vornamen und dieser E-Mail-Adresse gefunden werden.</p>"
     if smtp_cfg is None:

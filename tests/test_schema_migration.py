@@ -33,6 +33,8 @@ async def test_schema_migration_preserves_data_sequences_and_foreign_keys() -> N
     assert published_revision is not None
     rankings_revision = script.get_revision("0013_public_rankings")
     assert rankings_revision is not None
+    events_revision = script.get_revision("0014_public_events")
+    assert events_revision is not None
 
     def run_migration(conn: Connection, module: object, operation: str) -> None:
         with Operations.context(MigrationContext.configure(conn)):
@@ -72,6 +74,7 @@ async def test_schema_migration_preserves_data_sequences_and_foreign_keys() -> N
                 await conn.run_sync(run_migration, views_revision.module, "upgrade")
                 await conn.run_sync(run_migration, published_revision.module, "upgrade")
                 await conn.run_sync(run_migration, rankings_revision.module, "upgrade")
+                await conn.run_sync(run_migration, events_revision.module, "upgrade")
                 public_grants = await conn.scalar(
                     text(
                         "SELECT count(*) FROM ("
@@ -85,11 +88,14 @@ async def test_schema_migration_preserves_data_sequences_and_foreign_keys() -> N
                         "                  'website.oeffentliche_clubmeister'::regclass, "
                         "                  'website.oeffentliche_kegelmeister'::regclass, "
                         "                  'website.clubmeister_uebersicht'::regclass, "
-                        "                  'website.kegelmeister_uebersicht'::regclass) "
+                        "                  'website.kegelmeister_uebersicht'::regclass, "
+                        "                  'website.oeffentliche_agenda'::regclass, "
+                        "                  'website.anlass_fuer_anmeldung'::regclass) "
                         "  UNION ALL "
                         "  SELECT acl.grantee FROM pg_proc p, "
                         "    LATERAL aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) acl "
-                        "  WHERE p.oid = 'website.adressen_uebersicht(date)'::regprocedure"
+                        "  WHERE p.oid IN ('website.adressen_uebersicht(date)'::regprocedure, "
+                        "                  'website.anlaesse_uebersicht(date,date,date)'::regprocedure)"
                         ") grants WHERE grantee = 0"
                     )
                 )
@@ -99,6 +105,11 @@ async def test_schema_migration_preserves_data_sequences_and_foreign_keys() -> N
                     0,
                     0,
                 )
+                assert (
+                    await conn.execute(
+                        text("SELECT * FROM website.anlaesse_uebersicht('2026-01-01', '2027-01-01', '2026-05-01')")
+                    )
+                ).one() == (0, 0)
                 row = (await conn.execute(text("SELECT id, titel FROM website.news WHERE titel = 'Beispiel'"))).one()
                 assert row.id == 1
                 next_id = await conn.scalar(
@@ -119,6 +130,7 @@ async def test_schema_migration_preserves_data_sequences_and_foreign_keys() -> N
                     ).scalars()
                 )
                 assert targets == {"verwaltung.adressen", "verwaltung.anlaesse"}
+                await conn.run_sync(run_migration, events_revision.module, "downgrade")
                 await conn.run_sync(run_migration, rankings_revision.module, "downgrade")
                 await conn.run_sync(run_migration, published_revision.module, "downgrade")
                 await conn.run_sync(run_migration, views_revision.module, "downgrade")

@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from openpyxl import Workbook
 from openpyxl.styles import Border, Font, Side
 from openpyxl.worksheet.worksheet import Worksheet
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -51,31 +51,17 @@ async def get_overview(db: Annotated[AsyncSession, Depends(get_homepage_db)]) ->
     year = params.get("CLUBJAHR", "1900")
     from_d = date(int(year), 1, 1)
     to_d = date(int(year) + 1, 1, 1)
-    total = await db.scalar(
-        select(func.count(Anlaesse.id)).where(
-            and_(
-                Anlaesse.datum >= from_d,
-                Anlaesse.datum < to_d,
-                Anlaesse.nachkegeln.is_(False),
-                Anlaesse.istmotorrad.is_(False),
-            )
-        )
-    )
     today = datetime.now(UTC).date()
-    upcoming = await db.scalar(
-        select(func.count(Anlaesse.id)).where(
-            and_(
-                Anlaesse.datum > today,
-                Anlaesse.datum < to_d,
-                Anlaesse.nachkegeln.is_(False),
-                Anlaesse.istmotorrad.is_(False),
-            )
+    counts = (
+        await db.execute(
+            text("SELECT total, zukuenftig FROM website.anlaesse_uebersicht(:von, :bis, :heute)"),
+            {"von": from_d, "bis": to_d, "heute": today},
         )
-    )
+    ).one()
     return RetData(
         data=[
-            {"label": "Total Anlässe", "value": int(total or 0)},
-            {"label": "Zukünftige Anlässe", "value": int(upcoming or 0)},
+            {"label": "Total Anlässe", "value": counts.total},
+            {"label": "Zukünftige Anlässe", "value": counts.zukuenftig},
         ],
         message="Übersicht Anlässe",
     )
