@@ -17,6 +17,8 @@ weitergeführt. Revision `0010_fachliche_schemas` verschiebt die bestehenden
 Tabellen aus `public` in fachliche Schemas; die Modelle verwenden diese
 Schemanamen explizit. Revision `0011_public_views` ergänzt eingeschränkte
 Sichten und eine aggregierte Adressübersicht für öffentliche Endpunkte.
+Revision `0012_published_content_views` ergänzt Sichten für veröffentlichte
+News und Berichte.
 
 **Vor dem Start dieser Version** die Migration während eines Wartungsfensters
 mit einem geeigneten Migrationskonto ausführen. Zuerst ein Backup erstellen
@@ -38,9 +40,12 @@ angelegt und die Rechte von einem geeigneten Datenbank-Owner mit
 `scripts/grant_database_roles.sql` vergeben. Die Homepage-Verbindung wird über
 `HOMEPAGE_DATABASE_URL` konfiguriert, `DATABASE_URL` verwendet die Admin-Rolle.
 Das Migrationskonto muss Lesezugriff auf die Basistabellen der neuen Sichten
-und der Adressfunktion haben. Nach der Migration `0011_public_views` muss das
-Rechte-Skript erneut ausgeführt werden, damit beide Laufzeitrollen die neuen
-Objekte nutzen dürfen. Passwörter gehören ausschließlich in die geschützte
+und der Adressfunktion haben. Nach Migrationen mit neuen Sichten muss das
+Rechte-Skript erneut ausgeführt werden. Nach `0012_published_content_views`
+entzieht es der Homepage-Rolle insbesondere den direkten Zugriff auf die
+News- und Berichttabellen. Ein über `PUBLIC` oder Rollenmitgliedschaften
+verbleibender direkter Zugriff führt zum Abbruch; diese Rechte müssen separat
+geprüft werden. Passwörter gehören ausschließlich in die geschützte
 Umgebungskonfiguration, nicht in das SQL-Skript. Das Skript ersetzt keine
 Prüfung bestehender Mitgliedschaften und `PUBLIC`-Rechte. Zugangsdaten nur
 auf der Serverseite verwenden.

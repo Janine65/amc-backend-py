@@ -29,6 +29,8 @@ async def test_schema_migration_preserves_data_sequences_and_foreign_keys() -> N
     migration = revision.module
     views_revision = script.get_revision("0011_public_views")
     assert views_revision is not None
+    published_revision = script.get_revision("0012_published_content_views")
+    assert published_revision is not None
 
     def run_migration(conn: Connection, module: object, operation: str) -> None:
         with Operations.context(MigrationContext.configure(conn)):
@@ -66,13 +68,16 @@ async def test_schema_migration_preserves_data_sequences_and_foreign_keys() -> N
                 )
                 await conn.run_sync(run_migration, migration, "upgrade")
                 await conn.run_sync(run_migration, views_revision.module, "upgrade")
+                await conn.run_sync(run_migration, published_revision.module, "upgrade")
                 public_grants = await conn.scalar(
                     text(
                         "SELECT count(*) FROM ("
                         "  SELECT acl.grantee FROM pg_class c, "
                         "    LATERAL aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) acl "
                         "  WHERE c.oid IN ('website.oeffentliche_parameter'::regclass, "
-                        "                  'website.oeffentliche_geschaeftsjahre'::regclass) "
+                        "                  'website.oeffentliche_geschaeftsjahre'::regclass, "
+                        "                  'website.oeffentliche_news'::regclass, "
+                        "                  'website.oeffentliche_berichte'::regclass) "
                         "  UNION ALL "
                         "  SELECT acl.grantee FROM pg_proc p, "
                         "    LATERAL aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) acl "
@@ -106,6 +111,7 @@ async def test_schema_migration_preserves_data_sequences_and_foreign_keys() -> N
                     ).scalars()
                 )
                 assert targets == {"verwaltung.adressen", "verwaltung.anlaesse"}
+                await conn.run_sync(run_migration, published_revision.module, "downgrade")
                 await conn.run_sync(run_migration, views_revision.module, "downgrade")
                 await conn.run_sync(run_migration, migration, "downgrade")
                 assert await conn.scalar(text("SELECT count(*) FROM public.news")) == 2

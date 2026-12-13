@@ -15,7 +15,9 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.models.adressen import Adressen
 from app.models.anlaesse import Anlaesse
+from app.models.bericht import Bericht
 from app.models.fiscalyear import Fiscalyear
+from app.models.news import News
 from app.models.parameter import Parameter
 from app.routers import adressen, anlaesse, besucher, clubmeister, fiscalyear, kegelmeister, parameter, public
 from app.schemas.anlass_anmeldung import AnmeldungPublicCreate
@@ -42,6 +44,8 @@ async def test_homepage_role_runs_public_operations_and_cannot_read_private_data
     address_ids: list[int] = []
     parameter_id = None
     fiscalyear_id = None
+    news_ids: list[int] = []
+    report_ids: list[int] = []
     today = date.today()
     try:
         async with admin_sessions() as admin:
@@ -83,12 +87,30 @@ async def test_homepage_role_runs_public_operations_and_cannot_read_private_data
             ]
             param = Parameter(key=f"TEST_{uuid4().hex}", value="sichtbar", createdAt=now, updatedAt=now)
             year = Fiscalyear(name="Rollentest", year=8765, state=1, createdAt=now, updatedAt=now)
-            admin.add_all([event, *members, param, year])
+            news = [
+                News(titel=title, text="News-Inhalt", bild=None, datum=day, publiziert=published)
+                for title, day, published in (
+                    ("Neue News", date(9001, 1, 1), True),
+                    ("Alte News", date(9000, 1, 1), True),
+                    ("News Entwurf", date(9002, 1, 1), False),
+                )
+            ]
+            reports = [
+                Bericht(titel=title, text="Bericht-Inhalt", datei=None, datum=day, publiziert=published)
+                for title, day, published in (
+                    ("Neuer Bericht", date(9001, 1, 1), True),
+                    ("Alter Bericht", date(9000, 1, 1), True),
+                    ("Bericht Entwurf", date(9002, 1, 1), False),
+                )
+            ]
+            admin.add_all([event, *members, param, year, *news, *reports])
             await admin.commit()
             event_id = event.id
             address_ids = [member.id for member in members]
             parameter_id = param.id
             fiscalyear_id = year.id
+            news_ids = [item.id for item in news]
+            report_ids = [item.id for item in reports]
 
         monkeypatch.setattr(public, "verify_turnstile", AsyncMock())
         monkeypatch.setattr(public, "send_mail", AsyncMock())
@@ -104,6 +126,45 @@ async def test_homepage_role_runs_public_operations_and_cannot_read_private_data
         request = Request({"type": "http", "method": "POST", "path": "/", "headers": []})
         async with homepage_sessions() as db:
             assert await db.scalar(text("SELECT current_user")) == "amc_homepage"
+            news_data = (await public.get_news(db, 20)).data
+            report_data = (await public.get_berichte(db, 20)).data
+            assert news_data is not None and report_data is not None
+            assert [item.model_dump() for item in news_data if item.id in news_ids] == [
+                {
+                    "id": news_ids[0],
+                    "titel": "Neue News",
+                    "text": "News-Inhalt",
+                    "bild": None,
+                    "datum": date(9001, 1, 1),
+                },
+                {
+                    "id": news_ids[1],
+                    "titel": "Alte News",
+                    "text": "News-Inhalt",
+                    "bild": None,
+                    "datum": date(9000, 1, 1),
+                },
+            ]
+            assert [item.model_dump() for item in report_data if item.id in report_ids] == [
+                {
+                    "id": report_ids[0],
+                    "titel": "Neuer Bericht",
+                    "text": "Bericht-Inhalt",
+                    "datei": None,
+                    "datum": date(9001, 1, 1),
+                },
+                {
+                    "id": report_ids[1],
+                    "titel": "Alter Bericht",
+                    "text": "Bericht-Inhalt",
+                    "datei": None,
+                    "datum": date(9000, 1, 1),
+                },
+            ]
+            limited_news = (await public.get_news(db, 1)).data
+            limited_reports = (await public.get_berichte(db, 1)).data
+            assert limited_news is not None and [item.id for item in limited_news] == [news_ids[0]]
+            assert limited_reports is not None and [item.id for item in limited_reports] == [report_ids[0]]
             assert (await anlaesse.get_overview(db)).data is not None
             assert (await clubmeister.overview(db)).data is not None
             assert (await kegelmeister.overview(db)).data is not None
@@ -180,6 +241,10 @@ async def test_homepage_role_runs_public_operations_and_cannot_read_private_data
                 with pytest.raises(DBAPIError):
                     await db.execute(text(f"SELECT * FROM {table}"))
                 await db.rollback()
+            for table in ("website.news", "website.berichte"):
+                with pytest.raises(DBAPIError):
+                    await db.execute(text(f"SELECT id, titel FROM {table}"))
+                await db.rollback()
             with pytest.raises(DBAPIError):
                 await db.execute(text('SELECT password FROM system."user"'))
             await db.rollback()
@@ -196,6 +261,8 @@ async def test_homepage_role_runs_public_operations_and_cannot_read_private_data
                 await admin.execute(delete(Adressen).where(Adressen.id.in_(address_ids)))
                 await admin.execute(delete(Parameter).where(Parameter.id == parameter_id))
                 await admin.execute(delete(Fiscalyear).where(Fiscalyear.id == fiscalyear_id))
+                await admin.execute(delete(News).where(News.id.in_(news_ids)))
+                await admin.execute(delete(Bericht).where(Bericht.id.in_(report_ids)))
                 await admin.commit()
         await homepage_engine.dispose()
         await admin_engine.dispose()

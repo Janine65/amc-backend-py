@@ -63,8 +63,8 @@ Datenbankzugriffe des Browsers.
 
 | Schema.Tabelle | Benötigte Rechte für öffentliche Aufrufe | Verwendung |
 | --- | --- | --- |
-| `website.news` | `SELECT` | Veröffentlichte News ausliefern |
-| `website.berichte` | `SELECT` | Veröffentlichte Berichte ausliefern |
+| `website.oeffentliche_news` | `SELECT` | Veröffentlichte News ausliefern |
+| `website.oeffentliche_berichte` | `SELECT` | Veröffentlichte Berichte ausliefern |
 | `verwaltung.anlaesse` | `SELECT` | Agenda ausliefern und Anlass vor einer Anmeldung prüfen |
 | `verwaltung.anlass_anmeldungen` | `SELECT`, `INSERT` | Doppelte Anmeldung prüfen und neue Anmeldung speichern |
 | `verwaltung.adressen` | eingeschränktes `SELECT` auf `id`, `name`, `vorname`, `email`; `UPDATE` auf `unsubscribe`, `updatedAt` | Mitglied bei einer Anmeldung zuordnen und Abmeldung vom E-Mail-Versand speichern |
@@ -92,8 +92,9 @@ die Besuchersitzungen und Seitenaufrufe verwenden UUIDs.
   auf Mitgliedsdaten zusätzlich reduzieren.
 - Der Abmeldelink verwendet ein gezieltes `UPDATE` und gibt für die
   Protokollierung nur die ID zurück.
-- Öffentliche News, Berichte, Agenda und Ranglisten laden nur ausgewählte
-  Spalten; die betroffenen Beziehungen werden nicht automatisch geladen.
+- Öffentliche News und Berichte lesen nur veröffentlichte Zeilen und
+  ausgewählte Spalten über Datenbank-Views. Agenda und Ranglisten laden nur
+  ausgewählte Spalten; die betroffenen Beziehungen werden nicht automatisch geladen.
   Ranglisten-Nachnamen werden weiterhin im Backend gekürzt. Ein direktes
   Leserecht auf diese Spalte erlaubt der DB-Rolle jedoch vollständige Namen;
   eine öffentliche View wäre für eine strengere Grenze erforderlich.
@@ -220,6 +221,13 @@ allgemeinen Zugriff auf `system.user`.
   muss ein berechtigtes Migrationskonto das aktualisierte Rechte-Skript erneut
   ausführen; ohne diese zusätzlichen Rechte können die Laufzeitrollen die
   neuen Sichten beziehungsweise die Funktion nicht verwenden.
+- Die Revision `0012_published_content_views` ergänzt Sichten für
+  veröffentlichte News und Berichte. Nach ihrer Ausführung muss das
+  aktualisierte Rechte-Skript erneut als berechtigter Owner ausgeführt
+  werden. Erst dieses Skript entzieht der Homepage-Rolle ihre bisherigen
+  direkten Leserechte auf die beiden Tabellen und prüft auf verbleibende
+  Zugriffe etwa durch `PUBLIC`. Bei einem Downgrade müssen für eine alte
+  Backend-Version auch die vorherigen Tabellenrechte wiederhergestellt werden.
 - Die schreibende Neuberechnung `/clubmeister/calcmeister` ist jetzt wie die
   Kegelmeister-Neuberechnung nur mit Anmeldung erreichbar. Die öffentliche
   Anzeige freigegebener Ranglisten bleibt unverändert.
@@ -232,8 +240,9 @@ allgemeinen Zugriff auf `system.user`.
   die Admin-Verbindung. Es muss vor dem produktiven Rollenbetrieb gesondert
   abgesichert und mit echten Rollen getestet werden. Die zeitgesteuerte
   Bereinigung und der Parameter-Cache verwenden die
-  Admin-Verbindung. Auch Filterung auf veröffentlichte Daten ist derzeit nicht
-  durch Datenbank-Views abgesichert.
-- Die lokale Migration `0010_fachliche_schemas` wurde ausgeführt.
-  `0011_public_views` wurde nur in einer isolierten Testdatenbank geprüft;
-  lokale und produktive Systeme müssen separat migriert und geprüft werden.
+  Admin-Verbindung. Bei Agenda und Ranglisten erfolgt die Filterung weiterhin
+  durch das Backend und ist nicht vollständig durch Datenbank-Views abgesichert.
+- Laut Rückmeldung wurde die lokale Datenbank bis einschließlich
+  `0011_public_views` angepasst. `0012_published_content_views` wurde nur in
+  einer isolierten Testdatenbank geprüft; lokale und produktive Systeme müssen
+  separat migriert und geprüft werden.

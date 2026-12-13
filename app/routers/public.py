@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy import and_, func, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only, raiseload
 
@@ -22,13 +22,11 @@ from app.core.ratelimit import limiter
 from app.models.adressen import Adressen
 from app.models.anlaesse import Anlaesse
 from app.models.anlass_anmeldung import AnlassAnmeldung
-from app.models.bericht import Bericht
 from app.models.besucher import BesucherZaehler
 from app.models.clubmeister import Clubmeister
 from app.models.jahr_freigabe import JahrFreigabe
 from app.models.kegelmeister import Kegelmeister
 from app.models.kontakt import Kontakt
-from app.models.news import News
 from app.schemas.anlass_anmeldung import AnmeldungPublicCreate
 from app.schemas.bericht import BerichtPublic
 from app.schemas.kontakt import KontaktPublicCreate
@@ -55,19 +53,12 @@ async def get_news(
     limit: int = Query(default=20, ge=1, le=100),
 ) -> RetData[list[NewsPublic]]:
     rows = (
-        (
-            await db.execute(
-                select(News)
-                .options(load_only(News.id, News.titel, News.text, News.bild, News.datum), raiseload("*"))
-                .where(News.publiziert.is_(True))
-                .order_by(News.datum.desc())
-                .limit(limit)
-            )
+        await db.execute(
+            text("SELECT id, titel, text, bild, datum FROM website.oeffentliche_news ORDER BY datum DESC LIMIT :limit"),
+            {"limit": limit},
         )
-        .scalars()
-        .all()
-    )
-    return RetData(data=[NewsPublic.model_validate(r) for r in rows], message="News")
+    ).mappings()
+    return RetData(data=[NewsPublic.model_validate(dict(row)) for row in rows], message="News")
 
 
 @router.get("/berichte", response_model=RetData[list[BerichtPublic]])
@@ -76,21 +67,15 @@ async def get_berichte(
     limit: int = Query(default=20, ge=1, le=100),
 ) -> RetData[list[BerichtPublic]]:
     rows = (
-        (
-            await db.execute(
-                select(Bericht)
-                .options(
-                    load_only(Bericht.id, Bericht.titel, Bericht.text, Bericht.datei, Bericht.datum), raiseload("*")
-                )
-                .where(Bericht.publiziert.is_(True))
-                .order_by(Bericht.datum.desc())
-                .limit(limit)
-            )
+        await db.execute(
+            text(
+                "SELECT id, titel, text, datei, datum "
+                "FROM website.oeffentliche_berichte ORDER BY datum DESC LIMIT :limit"
+            ),
+            {"limit": limit},
         )
-        .scalars()
-        .all()
-    )
-    return RetData(data=[BerichtPublic.model_validate(r) for r in rows], message="Berichte")
+    ).mappings()
+    return RetData(data=[BerichtPublic.model_validate(dict(row)) for row in rows], message="Berichte")
 
 
 @router.get("/agenda", response_model=RetData[list[AgendaPublic]])

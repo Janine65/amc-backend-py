@@ -61,8 +61,18 @@ TO amc_admin;
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA verwaltung, meisterschaft, buchhaltung, system, website TO amc_admin;
 
 GRANT USAGE ON SCHEMA verwaltung, meisterschaft, website TO amc_homepage;
-GRANT SELECT (id, titel, text, bild, datum, publiziert) ON website.news TO amc_homepage;
-GRANT SELECT (id, titel, text, datei, datum, publiziert) ON website.berichte TO amc_homepage;
+REVOKE SELECT ON website.news, website.berichte FROM amc_homepage;
+REVOKE SELECT (id, titel, text, bild, datum, publiziert, "createdAt", "updatedAt")
+    ON website.news FROM amc_homepage;
+REVOKE SELECT (id, titel, text, datei, datum, publiziert, "createdAt", "updatedAt")
+    ON website.berichte FROM amc_homepage;
+DO $$
+BEGIN
+    IF has_any_column_privilege('amc_homepage', 'website.news', 'SELECT')
+       OR has_any_column_privilege('amc_homepage', 'website.berichte', 'SELECT') THEN
+        RAISE EXCEPTION 'Homepage role still has direct access to news or berichte; check PUBLIC and inherited privileges';
+    END IF;
+END $$;
 GRANT SELECT (id, datum, name, beschreibung, istkegeln, istmotorrad, zeit_von, zeit_bis, ort, status, nachkegeln)
     ON verwaltung.anlaesse TO amc_homepage;
 GRANT SELECT (id, name, vorname, email), UPDATE (unsubscribe, "updatedAt") ON verwaltung.adressen TO amc_homepage;
@@ -74,6 +84,7 @@ GRANT SELECT, INSERT, UPDATE ON website.besucher_zaehler, website.besucher_sitzu
 GRANT SELECT, INSERT ON website.besucher_seite TO amc_homepage;
 GRANT SELECT (id), INSERT ON website.kontakte TO amc_homepage;
 GRANT SELECT ON website.oeffentliche_parameter, website.oeffentliche_geschaeftsjahre TO amc_admin, amc_homepage;
+GRANT SELECT ON website.oeffentliche_news, website.oeffentliche_berichte TO amc_admin, amc_homepage;
 GRANT EXECUTE ON FUNCTION website.adressen_uebersicht(date) TO amc_admin, amc_homepage;
 
 DO $$
