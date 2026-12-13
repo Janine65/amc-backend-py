@@ -1,6 +1,8 @@
 """Migration checks against a dedicated disposable PostgreSQL database."""
 
+import asyncio
 import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -13,6 +15,28 @@ from sqlalchemy.exc import DBAPIError, ProgrammingError
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.models import Base
+
+
+@pytest.mark.asyncio
+async def test_offline_migration_accepts_url_encoded_password() -> None:
+    process = await asyncio.create_subprocess_exec(
+        sys.executable,
+        "-m",
+        "alembic",
+        "upgrade",
+        "0009_auth_mfa:0018_journal_extract_year",
+        "--sql",
+        cwd=Path(__file__).resolve().parent.parent,
+        env={
+            **os.environ,
+            "DATABASE_URL": "postgresql+asyncpg://migration:p%40ss%25word@invalid.example/amc_schema_migration_test",
+        },
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    stdout, stderr = await process.communicate()
+    assert process.returncode == 0, stderr.decode()
+    assert b"0018_journal_extract_year" in stdout
 
 
 @pytest.mark.asyncio

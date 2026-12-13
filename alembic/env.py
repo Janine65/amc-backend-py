@@ -27,7 +27,8 @@ if config.config_file_name is not None:
 
 # Override sqlalchemy.url with the runtime configuration so we always migrate
 # against the same database the app talks to.
-config.set_main_option("sqlalchemy.url", get_config().database_url_sync_for_alembic())
+# ConfigParser requires escaped percent signs in URL-encoded credentials.
+config.set_main_option("sqlalchemy.url", get_config().database_url_sync_for_alembic().replace("%", "%%"))
 
 target_metadata = Base.metadata
 

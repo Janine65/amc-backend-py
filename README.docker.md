@@ -29,6 +29,172 @@ Health-Endpoint: `GET http://localhost:3001/health` – Swagger-UI unter `/api`.
 Das Image läuft als UID/GID `10001`. Eingebundene Verzeichnisse für Dokumente,
 Uploads, Exporte und Logs müssen für diese UID schreibbar sein.
 
+## Synology: Migration von Revision 0009 auf 0018
+
+Der Backend-Start fuehrt **keine Migrationen** mehr aus. Im Synology-Compose
+gibt es dafuer den Dienst `amc-migration` im manuell aktivierten Profil
+`migration`. Er verwendet dasselbe Backend-Image, aber ausschliesslich
+`.env.migration.prod` mit dem Owner-Konto `postgres`. Der laufende Backend-Dienst
+erhaelt nur `.env.prod` mit den beiden Laufzeitrollen. Der Migrationsdienst hat
+keine Ports oder Anwendungsvolumes und wird nach jedem Aufruf entfernt.
+
+### 1. Vor dem Wartungsfenster
+
+- Den gesamten Ablauf zuerst mit einer **isolierten Kopie der Produktions-DB**
+  und deren PostgreSQL-Version proben. Nicht mit der normalen Test-App auf
+  diese Kopie zugreifen: Ihr Bereinigungsjob kann Besucherdaten loeschen.
+- Backend-, Verwaltungs-Frontend- und Homepage-Images gemeinsam bauen und
+  veroeffentlichen. Das Backend-Image muss die Revisionen bis
+  `0018_journal_extract_year` und die Dateien unter `scripts/` enthalten.
+- Bisherige Image-IDs aller drei laufenden Container, Compose-Konfiguration
+  und Alembic-Stand fuer den Rueckfall festhalten. Alte Images nicht entfernen.
+  Fuer den Rollout feste Release-Tags/Digests bevorzugen; bei `latest` zwischen
+  Migration und Start **nicht erneut pullen**.
+- Bestehende JWT-/MFA-/Abmelde-/Analytics-Schluessel unveraendert sichern.
+  Ein Verlust des MFA-Schluessels verhindert bestehende Anmeldungen.
+- Die bereits angelegten Rollen `amc_admin` und `amc_homepage` muessen
+  `LOGIN`, aber weder Superuser-, CREATEDB-, CREATEROLE-, BYPASSRLS-Rechte
+  noch Rollenmitgliedschaften haben. Sie duerfen keine Anwendungsobjekte
+  besitzen. Das Rechte-Skript bricht andernfalls ab.
+- Die UID/GID im Compose ist derzeit `1000:1000`, im Image `10001:10001`.
+  Die vorhandenen Dateirechte auf Dokumente, Uploads, Exporte und Logs fuer
+  den tatsaechlich konfigurierten Benutzer pruefen; hier nicht pauschal aendern.
+
+Neben dem Synology-Compose eine geschuetzte `.env.migration.prod` anhand von
+[.env.migration.prod.example](./.env.migration.prod.example) anlegen:
+
+```dotenv
+APP_ENV=production
+DATABASE_URL=postgresql+asyncpg://postgres:URL_ENCODED_PASSWORD@DB_HOST:5432/DB_NAME
+```
+
+In der **separaten** `.env.prod` die vorhandenen anderen Werte beibehalten
+und diese Einstellungen pruefen:
+
+```dotenv
+APP_ENV=production
+DATABASE_ROLE_MODE=dual
+DATABASE_URL=postgresql+asyncpg://amc_admin:URL_ENCODED_PASSWORD@DB_HOST:5432/DB_NAME
+HOMEPAGE_DATABASE_URL=postgresql+asyncpg://amc_homepage:URL_ENCODED_PASSWORD@DB_HOST:5432/DB_NAME
+PASSWORD_RESET_SECRET=REPLACE_WITH_SEPARATE_RANDOM_SECRET_AT_LEAST_32_CHARACTERS
+PASSWORD_RESET_URL=https://interna.automoto-sr.ch/account/reset-password
+```
+
+Beide Laufzeit-URLs und die Migrations-URL muessen dieselbe Datenbank
+adressieren. Den aus Containern erreichbaren DB-Host verwenden, **nicht
+`localhost`**. Sonderzeichen im Passwort URL-kodieren; bei Compose auch dessen
+Interpolation beachten, insbesondere bei `$`. Keine Zugangsdaten ins
+Repository oder in Shell-Befehle schreiben. Env-Dateien nur fuer den
+Deploy-Benutzer lesbar machen. `.env.migration.prod` nie dem Backend zuordnen.
+Ein bereits gesetztes Reset-Secret nicht unnoetig ersetzen.
+
+### 2. Wartung und Sicherung
+
+Die folgenden Compose-Befehle **auf der Synology im bestehenden
+Compose-Projektverzeichnis** ausfuehren; denselben Projektnamen wie bisher
+verwenden. Erst die Konfiguration pruefen und Images herunterladen:
+
+```bash
+docker compose config --quiet
+docker compose --profile migration pull amc-migration amcbackend amcfrontend amchomepage
+docker compose --profile migration run --rm --no-deps amc-migration alembic current
+```
+
+Vor dieser Umstellung wird `0009_auth_mfa` erwartet. Bei einem anderen Stand
+nicht stempeln, sondern die Abweichung klaeren.
+
+Wartungsseite am Reverse Proxy aktivieren und Schreibzugriffe sperren,
+dann die Anwendungen stoppen:
+
+```bash
+docker compose stop amcfrontend amchomepage amcbackend
+```
+
+Mit passenden PostgreSQL-Client-Werkzeugen einen vollstaendigen Custom-Dump
+einschliesslich Objektdefinitionen und Berechtigungen erstellen, z. B.:
+
+```bash
+pg_dump -h DB_HOST -p DB_PORT -U postgres -d DB_NAME \
+  --format=custom --file=amc-before-schema-migration.dump
+pg_restore --list amc-before-schema-migration.dump
+```
+
+Das Passwort interaktiv eingeben. Der Dump enthaelt vertrauliche Daten und
+gehoert in geschuetzten Backup-Speicher, nicht ins Repository. Auch
+Dokumente/Belege/Uploads und die geschuetzte Konfiguration sichern.
+`pg_restore --list` prueft nur das Inhaltsverzeichnis: Eine erfolgreiche
+Wiederherstellung in eine isolierte DB ist Voraussetzung fuer den Rollout.
+
+### 3. Migration, Rechte und lesende Kontrolle
+
+Jeden Befehl einzeln ausfuehren. **Bei einem Fehler nicht fortfahren und
+keine Anwendung starten.**
+
+```bash
+docker compose --profile migration run --rm --no-deps amc-migration
+docker compose --profile migration run --rm --no-deps amc-migration \
+  python -m scripts.database_roles grant
+docker compose --profile migration run --rm --no-deps amc-migration \
+  python -m scripts.database_roles verify
+docker compose --profile migration run --rm --no-deps amc-migration alembic current
+```
+
+Erwarteter Endstand: `0018_journal_extract_year (head)`.
+Die Migration verschiebt die Tabellen und korrigiert die Journaltrigger;
+`public.alembic_version` und die vorhandenen Triggerfunktionen bleiben in
+`public`. **Kein `alembic stamp head` verwenden.**
+
+`grant` fuehrt [grant_database_roles.sql](./scripts/grant_database_roles.sql)
+als zusammenhaengende Transaktion aus und kann erneut aufgerufen werden.
+Es legt weder Rollen noch Passwoerter an. Fuer neue Objekte werden keine
+pauschalen Default-Rechte vergeben; nach kuenftigen Migrationen ist die
+Rechtevergabe erneut zu pruefen und gegebenenfalls anzupassen.
+
+`verify` fuehrt [verify_database_roles.sql](./scripts/verify_database_roles.sql)
+in einer Read-only-Transaktion aus. Es kontrolliert den Versionsstand,
+Rollen, notwendige Tabellen-/Spalten-/Sequenz-/Funktionsrechte und unzulaessige
+Homepage-Zugriffe sowie alte Journal-Verweise. Ein Fehler erzeugt einen
+Exit-Code ungleich null. Die Pruefung ersetzt weder echte Logins mit beiden
+Laufzeitrollen noch einen Funktionstest. Bestehende `PUBLIC`-/Altberechtigungen
+muessen bei einem Fehler gezielt untersucht werden; nicht pauschal in einer
+eventuell gemeinsam genutzten Datenbank entziehen.
+
+### 4. Start und Freigabe
+
+```bash
+docker compose up -d --no-deps amcbackend
+docker compose ps
+curl --fail http://127.0.0.1:3001/health
+docker compose logs --tail=80 amcbackend
+```
+
+Erst nach fehlerfreiem Backend-Start Verwaltungs-Frontend und Homepage starten:
+
+```bash
+docker compose up -d --no-deps amcfrontend amchomepage
+```
+
+Noch vor Freigabe der Wartungsseite die tatsaechlichen Verbindungen beider
+Rollen, Login **mit MFA**, Adressen, Buchhaltung/Belege, oeffentliche News,
+Ranglisten, Agenda, Kontakt und Anmeldung pruefen. Passwort-Reset nur mit
+einem kontrollierten Konto testen. Rechnungsstellung erzeugt Buchungen und
+versendet echte E-Mails; nicht als beliebig wiederholbaren Healthcheck nutzen.
+Beim ersten Backend-Start laeuft der regulaere Besucher-Bereinigungsjob.
+
+### Rueckfall
+
+Bei Fehlern die Wartungssperre beibehalten. Solange keine Anwendung mit dem
+neuen Schema geschrieben hat, kann der Owner mit dem **neuen Image**
+`alembic downgrade 0009_auth_mfa` ausfuehren. Danach muessen auch die alten
+Images und deren bisherige Konfiguration/Rollenrechte wiederhergestellt und
+geprueft werden. Die neuen Rechte werden durch Alembic nicht zurueckgesetzt;
+offene Reset-Links gehen beim Downgrade verloren.
+
+Nach neuen Schreibzugriffen oder dem Start des Bereinigungsjobs nicht blind
+ein Backup restaurieren: Neue Daten beziehungsweise bereits versendete
+E-Mails und externe Effekte zuerst beurteilen. Ein Restore erfordert
+gesonderte Freigabe und einen geprueften Datenabgleich.
+
 ## Umgebungsvariablen
 
 | Variable                   | Pflicht   | Beschreibung                                                           |

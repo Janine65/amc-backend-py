@@ -56,5 +56,5 @@ EXPOSE 3001
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
     CMD ["python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:3001/health', timeout=3).close()"]
 
-# Migrationen vor dem Serverstart anwenden
+# Migrationen separat mit dem Migrationskonto ausfuehren.
 CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port 3001"]

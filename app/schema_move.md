@@ -215,8 +215,10 @@ allgemeinen Zugriff auf `system.user`.
   `/public`, die öffentliche Besuchererfassung, die E-Mail-Abmeldung und die
   öffentlichen Übersichten für Adressen, Anlässe, Clubmeister und Kegelmeister
   vorbereitet. Im Modus `single` bleibt die bisherige Verbindung erhalten.
-  `DATABASE_ROLE_MODE=dual` verwendet zusätzlich `HOMEPAGE_DATABASE_URL` und
-  darf vorerst nur isoliert getestet werden.
+  `DATABASE_ROLE_MODE=dual` verwendet zusätzlich `HOMEPAGE_DATABASE_URL`.
+  Vor dem produktiven Einsatz ist der Ablauf im
+  [Docker-README](../README.docker.md#synology-migration-von-revision-0009-auf-0018)
+  auf einer isolierten Produktionskopie zu proben.
 - Die Revision `0011_public_views` stellt die öffentlichen Parameter- und
   Geschäftsjahrdaten sowie aggregierte Adresszahlen bereit. Sie muss nach der
   lokalen Revision `0010_fachliche_schemas` ausgeführt werden. Anschließend

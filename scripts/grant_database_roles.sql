@@ -1,4 +1,6 @@
--- Run as the table owner after creating the two LOGIN roles separately.
+-- Run after alembic upgrade head as postgres/the object owner.
+-- Container command: python -m scripts.database_roles grant
+-- Follow with: python -m scripts.database_roles verify
 -- Existing inherited and PUBLIC privileges must be audited independently.
 BEGIN;
 
@@ -6,6 +8,12 @@ DO $$
 DECLARE
     r record;
 BEGIN
+    IF (SELECT count(*) FROM public.alembic_version) <> 1
+       OR NOT EXISTS (
+           SELECT 1 FROM public.alembic_version WHERE version_num = '0018_journal_extract_year'
+       ) THEN
+        RAISE EXCEPTION 'Migrate to 0018_journal_extract_year before granting runtime privileges';
+    END IF;
     FOR r IN
         SELECT rolname, rolsuper, rolcreatedb, rolcreaterole, rolbypassrls, rolcanlogin
         FROM pg_roles WHERE rolname IN ('amc_admin', 'amc_homepage')
@@ -47,6 +55,11 @@ BEGIN
     ) THEN
         RAISE EXCEPTION 'Homepage role already has access to a private table';
     END IF;
+END $$;
+
+DO $$
+BEGIN
+    EXECUTE format('GRANT CONNECT ON DATABASE %I TO amc_admin, amc_homepage', current_database());
 END $$;
 
 GRANT USAGE ON SCHEMA verwaltung, meisterschaft, buchhaltung, system, website TO amc_admin;

@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
+import asyncpg
 import httpx
 import pyotp
 import pytest
@@ -34,6 +35,49 @@ from app.schemas.anlass_anmeldung import AnmeldungPublicCreate
 from app.schemas.besucher import BesucherAktivitaet, BesucherAufruf
 from app.schemas.kontakt import KontaktPublicCreate
 from app.utils.unsubscribe import make_token
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("change", "restore", "message"),
+    [
+        (
+            'GRANT SELECT ON system."user" TO amc_homepage',
+            'REVOKE SELECT ON system."user" FROM amc_homepage',
+            "Homepage role has unexpected access to system.user",
+        ),
+        (
+            "REVOKE INSERT ON website.kontakte FROM amc_homepage",
+            "GRANT INSERT ON website.kontakte TO amc_homepage",
+            "Homepage role cannot insert into website.kontakte",
+        ),
+    ],
+)
+async def test_deployment_verification_rejects_incorrect_grants(
+    monkeypatch: pytest.MonkeyPatch, change: str, restore: str, message: str
+) -> None:
+    from scripts import database_roles
+
+    url = os.environ.get("ROLE_TEST_OWNER_URL")
+    if not url:
+        pytest.skip("ROLE_TEST_OWNER_URL is not configured")
+    if make_url(url).database != "amc_roles_test":
+        pytest.fail("Role tests require the dedicated amc_roles_test database")
+    engine = create_async_engine(url)
+    monkeypatch.setattr(database_roles, "get_engine", lambda: engine)
+    try:
+        await database_roles.run("verify")
+        async with engine.begin() as conn:
+            await conn.execute(text(change))
+        try:
+            with pytest.raises(asyncpg.PostgresError, match=message):
+                await database_roles.run("verify")
+        finally:
+            async with engine.begin() as conn:
+                await conn.execute(text(restore))
+        await database_roles.run("verify")
+    finally:
+        await engine.dispose()
 
 
 @pytest.mark.asyncio

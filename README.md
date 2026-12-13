@@ -42,10 +42,13 @@ Backend-Update müssen zusammen erfolgen; ältere Backend-Versionen erwarten
 weiterhin Tabellen in `public`. Die Rückmigration verschiebt die Tabellen
 zurück und lässt die angelegten Schemas bestehen.
 
-Die Trennung in die DB-Rollen `amc_homepage` und `amc_admin` ist in
-Vorbereitung. Der Standard `DATABASE_ROLE_MODE=single` verwendet weiterhin
-für alle Endpunkte die bisherige Datenbankverbindung. `dual` ist derzeit nur
-für isolierte Tests gedacht. Die öffentliche Reset-Anforderung verwendet eine
+Der Standard `DATABASE_ROLE_MODE=single` verwendet weiterhin für alle
+Endpunkte die bisherige Datenbankverbindung. `dual` trennt die DB-Zugriffe
+in die Rollen `amc_homepage` und `amc_admin`. Der Produktionsrollout mit
+separatem Migrationscontainer, Backup, Rechtevergabe und Verifikation ist im
+[Docker-README](./README.docker.md#synology-migration-von-revision-0009-auf-0018)
+beschrieben und muss zuerst auf einer Produktionskopie geprobt werden.
+Die öffentliche Reset-Anforderung verwendet eine
 eingeschränkte Datenbankfunktion; die tokengeprüfte Bestätigung verwendet
 die Admin-Verbindung. Beide Zugangsdaten liegen im selben Backend-Prozess,
 die Rollen schützen daher nicht vor einer vollständigen Prozesskompromittierung.
