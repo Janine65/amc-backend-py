@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.config import get_config, load_params
-from app.core.database import get_db
+from app.core.database import get_db, get_homepage_db
 from app.core.logging import get_logger
 from app.dependencies import CurrentUser
 from app.models.adressen import Adressen
@@ -46,7 +46,7 @@ def _format_date_ch(d: date | datetime) -> str:
 
 
 @router.get("/overview", response_model=RetData[list[dict]])
-async def get_overview(db: Annotated[AsyncSession, Depends(get_db)]) -> RetData[list[dict]]:
+async def get_overview(db: Annotated[AsyncSession, Depends(get_homepage_db)]) -> RetData[list[dict]]:
     params = await load_params()
     year = params.get("CLUBJAHR", "1900")
     from_d = date(int(year), 1, 1)

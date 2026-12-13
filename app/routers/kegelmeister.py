@@ -11,7 +11,7 @@ from sqlalchemy import update as sa_update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import load_params
-from app.core.database import get_db
+from app.core.database import get_db, get_homepage_db
 from app.core.logging import get_logger
 from app.dependencies import CurrentUser
 from app.models.adressen import Adressen
@@ -45,7 +45,7 @@ async def find_all_by_jahr(
 
 
 @router.get("/overview", response_model=RetData[list[dict]])
-async def overview(db: Annotated[AsyncSession, Depends(get_db)]) -> RetData[list[dict]]:
+async def overview(db: Annotated[AsyncSession, Depends(get_homepage_db)]) -> RetData[list[dict]]:
     params = await load_params()
     year = params.get("CLUBJAHR", "")
     count = await db.scalar(select(func.count(Kegelmeister.id)).where(Kegelmeister.jahr == year))

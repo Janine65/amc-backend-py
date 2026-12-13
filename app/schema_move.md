@@ -112,14 +112,13 @@ Kontaktanfragen bleiben der Admin-Rolle vorbehalten.
 Die Auswahl der DB-Rolle darf nicht nur anhand des Router-Präfixes erfolgen.
 Einige Übersichts-Endpunkte in Admin-Routern haben derzeit keine
 `CurrentUser`-Dependency, etwa `/adressen/overview`, `/anlaesse/overview` und
-`/clubmeister/overview`; auch `/clubmeister/calcmeister` ist vor der
-Rollenumschaltung zu prüfen. Solche Endpunkte müssen entweder ausdrücklich
-öffentlich und mit der Homepage-Rolle betreibbar sein oder eine
-Authentifizierung verlangen. Andernfalls könnte ein nicht angemeldeter
-Aufruf einen Endpunkt erreichen, der mit der Admin-DB-Rolle ausgeführt wird.
-**Wichtig:** `/clubmeister/calcmeister` liest nicht nur Daten: Der
-unauthentifizierte GET-Aufruf löscht die Clubmeister-Einträge des gewählten
-Jahres und berechnet sie neu. Er verwendet derzeit die Admin-Verbindung.
+`/clubmeister/overview`. Die Übersichten für Anlässe, Clubmeister und
+Kegelmeister verwenden die Homepage-Session; die Adressübersicht verwendet
+noch die Admin-Session. Öffentliche Endpunkte müssen ausdrücklich mit
+eingeschränkten Rechten betreibbar sein oder eine Authentifizierung verlangen.
+`/clubmeister/calcmeister` löscht und berechnet die Clubmeister-Einträge des
+gewählten Jahres neu und verlangt daher eine Anmeldung. Er verwendet die
+Admin-Verbindung.
 Tests kennzeichnen auch `/kegelmeister/overview` als öffentlich. Zudem sind
 `GET /parameter` und `GET /fiscalyear/getbyyear` derzeit ohne Anmeldung
 erreichbar. Sie liegen in Bereichen, auf die die Homepage-Rolle nach dem
@@ -192,10 +191,11 @@ vollständigen Kompromittierung dieses Prozesses.
 ### Entscheidungen zur öffentlichen Erreichbarkeit
 
 Die bisher öffentlichen Verwaltungsabfragen bleiben öffentlich und ihre
-DB-Zugriffe werden gezielt begrenzt. Das öffentliche Zurücksetzen des
-Passworts bleibt ebenfalls erhalten und wird als separater Sonderfall
-abgesichert; die Homepage-Rolle erhält keinen allgemeinen Zugriff auf
-`system.user`.
+DB-Zugriffe werden gezielt begrenzt. Die schreibende Neuberechnung der
+Clubmeisterschaft erfordert auf ausdrücklichen Wunsch eine Anmeldung. Das
+öffentliche Zurücksetzen des Passworts bleibt ebenfalls erhalten und soll als
+separater Sonderfall abgesichert werden; die Homepage-Rolle erhält keinen
+allgemeinen Zugriff auf `system.user`.
 
 ### Stand der Umsetzung
 
@@ -205,18 +205,24 @@ abgesichert; die Homepage-Rolle erhält keinen allgemeinen Zugriff auf
 - Öffentliche Abfragen und die E-Mail-Abmeldung wurden für eingeschränkte
   Zugriffe vorbereitet.
 - Die getrennten Session-Factories und expliziten Dependencies sind für
-  `/public`, die öffentliche Besuchererfassung und die E-Mail-Abmeldung
+  `/public`, die öffentliche Besuchererfassung, die E-Mail-Abmeldung und die
+  öffentlichen Übersichten für Anlässe, Clubmeister und Kegelmeister
   vorbereitet. Im Modus `single` bleibt die bisherige Verbindung erhalten.
   `DATABASE_ROLE_MODE=dual` verwendet zusätzlich `HOMEPAGE_DATABASE_URL` und
   darf vorerst nur isoliert getestet werden.
+- Die schreibende Neuberechnung `/clubmeister/calcmeister` ist jetzt wie die
+  Kegelmeister-Neuberechnung nur mit Anmeldung erreichbar. Die öffentliche
+  Anzeige freigegebener Ranglisten bleibt unverändert.
 - `scripts/grant_database_roles.sql` vergibt vorgeschlagene Rechte an bereits
-  existierende Rollen. Die Rollen und Passwörter werden separat verwaltet;
-  bestehende Rechte über `PUBLIC` und weitere Rollenmitgliedschaften sind vor
-  der Verwendung gesondert zu prüfen.
+  existierende Rollen. Laut Rückmeldung wurden die Rollen lokal angelegt und
+  berechtigt. Die Rollen und Passwörter werden separat verwaltet; bestehende
+  Rechte über `PUBLIC` und weitere Rollenmitgliedschaften sind vor der
+  Verwendung gesondert zu prüfen.
 - **Noch offen:** Die übrigen bisher öffentlichen Endpunkte, insbesondere
-  Passwort-Zurücksetzen, öffentliche Verwaltungsabfragen und Berechnungen,
-  verwenden weiterhin die Admin-Verbindung. Sie müssen vor dem produktiven
-  Rollenbetrieb gezielt begrenzt und mit echten Rollen getestet werden. Die
+  Passwort-Zurücksetzen, Adressübersicht, Parameterliste und
+  Geschäftsjahr-Abfrage, verwenden weiterhin die Admin-Verbindung. Sie müssen
+  vor dem produktiven Rollenbetrieb gezielt begrenzt und mit echten Rollen
+  getestet werden. Die
   zeitgesteuerte Bereinigung und der Parameter-Cache verwenden die
   Admin-Verbindung. Auch Filterung auf veröffentlichte Daten ist derzeit nicht
   durch Datenbank-Views abgesichert.

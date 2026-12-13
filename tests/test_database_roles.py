@@ -14,7 +14,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.models.anlaesse import Anlaesse
-from app.routers import besucher, public
+from app.routers import anlaesse, besucher, clubmeister, kegelmeister, public
 from app.schemas.anlass_anmeldung import AnmeldungPublicCreate
 from app.schemas.besucher import BesucherAktivitaet, BesucherAufruf
 from app.schemas.kontakt import KontaktPublicCreate
@@ -51,6 +51,8 @@ async def test_homepage_role_runs_public_operations_and_cannot_read_private_data
 
         monkeypatch.setattr(public, "verify_turnstile", AsyncMock())
         monkeypatch.setattr(public, "send_mail", AsyncMock())
+        for router in (anlaesse, clubmeister, kegelmeister):
+            monkeypatch.setattr(router, "load_params", AsyncMock(return_value={"CLUBJAHR": "2026"}))
         monkeypatch.setattr(
             public,
             "get_config",
@@ -61,6 +63,9 @@ async def test_homepage_role_runs_public_operations_and_cannot_read_private_data
         request = Request({"type": "http", "method": "POST", "path": "/", "headers": []})
         async with homepage_sessions() as db:
             assert await db.scalar(text("SELECT current_user")) == "amc_homepage"
+            assert (await anlaesse.get_overview(db)).data is not None
+            assert (await clubmeister.overview(db)).data is not None
+            assert (await kegelmeister.overview(db)).data is not None
             await public.create_anmeldung(
                 request=request,
                 body=AnmeldungPublicCreate(
