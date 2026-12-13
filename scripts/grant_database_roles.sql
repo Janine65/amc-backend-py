@@ -73,6 +73,8 @@ GRANT SELECT (id, jahr, rang, vorname, nachname, punkte, anlaesse, status)
 GRANT SELECT, INSERT, UPDATE ON website.besucher_zaehler, website.besucher_sitzung TO amc_homepage;
 GRANT SELECT, INSERT ON website.besucher_seite TO amc_homepage;
 GRANT SELECT (id), INSERT ON website.kontakte TO amc_homepage;
+GRANT SELECT ON website.oeffentliche_parameter, website.oeffentliche_geschaeftsjahre TO amc_admin, amc_homepage;
+GRANT EXECUTE ON FUNCTION website.adressen_uebersicht(date) TO amc_admin, amc_homepage;
 
 DO $$
 DECLARE

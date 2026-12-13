@@ -6,11 +6,11 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import load_params
-from app.core.database import get_db
+from app.core.database import get_db, get_homepage_db
 from app.core.logging import get_logger
 from app.dependencies import CurrentUser
 from app.models.parameter import Parameter
@@ -36,9 +36,11 @@ async def create(
 
 
 @router.get("", response_model=RetData[list[ParameterEntity]])
-async def find_all(db: Annotated[AsyncSession, Depends(get_db)]) -> RetData[list[ParameterEntity]]:
-    result = await db.execute(select(Parameter))
-    items = [ParameterEntity.model_validate(p) for p in result.scalars()]
+async def find_all(db: Annotated[AsyncSession, Depends(get_homepage_db)]) -> RetData[list[ParameterEntity]]:
+    result = await db.execute(
+        text('SELECT id, key, value, "createdAt", "updatedAt" FROM website.oeffentliche_parameter')
+    )
+    items = [ParameterEntity.model_validate(dict(row)) for row in result.mappings()]
     return RetData(data=items, message="Parameters found")
 
 

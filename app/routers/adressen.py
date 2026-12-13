@@ -22,7 +22,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
 from reportlab.lib.utils import simpleSplit
 from reportlab.pdfgen import canvas
-from sqlalchemy import asc, func, select
+from sqlalchemy import asc, func, select, text
 from sqlalchemy import update as sa_update
 from sqlalchemy.ext.asyncio import AsyncSession
 from svglib.svglib import svg2rlg
@@ -62,20 +62,14 @@ class EmailBody(BaseModel):
 
 
 @router.get("/overview", response_model=RetData[list[dict]])
-async def get_overview(db: Annotated[AsyncSession, Depends(get_db)]) -> RetData[list[dict]]:
+async def get_overview(db: Annotated[AsyncSession, Depends(get_homepage_db)]) -> RetData[list[dict]]:
     today = date_cls.today()
-    aktiv = await db.scalar(select(func.count(Adressen.id)).where(Adressen.austritt >= today))
-    sam = await db.scalar(
-        select(func.count(Adressen.id)).where(Adressen.austritt >= today, Adressen.sam_mitglied.is_(True))
-    )
-    nosam = await db.scalar(
-        select(func.count(Adressen.id)).where(Adressen.austritt >= today, Adressen.sam_mitglied.is_(False))
-    )
+    counts = (await db.execute(text("SELECT * FROM website.adressen_uebersicht(:today)"), {"today": today})).one()
     return RetData(
         data=[
-            {"label": "Aktive Mitglieder", "value": int(aktiv or 0)},
-            {"label": "SAM Mitglieder", "value": int(sam or 0)},
-            {"label": "Freimitglieder", "value": int(nosam or 0)},
+            {"label": "Aktive Mitglieder", "value": counts.aktiv},
+            {"label": "SAM Mitglieder", "value": counts.sam},
+            {"label": "Freimitglieder", "value": counts.nosam},
         ],
         message="Adressen Overview",
     )

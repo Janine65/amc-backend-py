@@ -15,7 +15,8 @@ Python / FastAPI für die AMC Internal Application.
 Das bestehende Prisma-Schema wird mit manuellen Alembic-Revisionen
 weitergeführt. Revision `0010_fachliche_schemas` verschiebt die bestehenden
 Tabellen aus `public` in fachliche Schemas; die Modelle verwenden diese
-Schemanamen explizit.
+Schemanamen explizit. Revision `0011_public_views` ergänzt eingeschränkte
+Sichten und eine aggregierte Adressübersicht für öffentliche Endpunkte.
 
 **Vor dem Start dieser Version** die Migration während eines Wartungsfensters
 mit einem geeigneten Migrationskonto ausführen. Zuerst ein Backup erstellen
@@ -27,18 +28,26 @@ zurück und lässt die angelegten Schemas bestehen.
 Die Trennung in die DB-Rollen `amc_homepage` und `amc_admin` ist in
 Vorbereitung. Der Standard `DATABASE_ROLE_MODE=single` verwendet weiterhin
 für alle Endpunkte die bisherige Datenbankverbindung. `dual` ist derzeit nur
-für isolierte Tests gedacht: Weitere bisher öffentliche Endpunkte verwenden
-noch die Admin-Verbindung und müssen vor einem produktiven Einsatz umgebaut
-werden. Allein die neuen Schemas trennen keine Zugriffsrechte.
+für isolierte Tests gedacht: Das öffentliche Zurücksetzen des Passworts
+verwendet noch die Admin-Verbindung und muss vor einem produktiven Einsatz
+gesondert abgesichert werden. Allein die neuen Schemas trennen keine
+Zugriffsrechte.
 
 Für den isolierten Test werden beide LOGIN-Rollen ohne erhöhte Rechte separat
 angelegt und die Rechte von einem geeigneten Datenbank-Owner mit
 `scripts/grant_database_roles.sql` vergeben. Die Homepage-Verbindung wird über
 `HOMEPAGE_DATABASE_URL` konfiguriert, `DATABASE_URL` verwendet die Admin-Rolle.
-Passwörter gehören ausschließlich in die geschützte Umgebungskonfiguration,
-nicht in das SQL-Skript. Das Skript ersetzt keine Prüfung bestehender
-Mitgliedschaften und `PUBLIC`-Rechte. Zugangsdaten nur auf der Serverseite
-verwenden.
+Das Migrationskonto muss Lesezugriff auf die Basistabellen der neuen Sichten
+und der Adressfunktion haben. Nach der Migration `0011_public_views` muss das
+Rechte-Skript erneut ausgeführt werden, damit beide Laufzeitrollen die neuen
+Objekte nutzen dürfen. Passwörter gehören ausschließlich in die geschützte
+Umgebungskonfiguration, nicht in das SQL-Skript. Das Skript ersetzt keine
+Prüfung bestehender Mitgliedschaften und `PUBLIC`-Rechte. Zugangsdaten nur
+auf der Serverseite verwenden.
+
+Die öffentlichen Endpunkte `/parameter` und `/fiscalyear/getbyyear` liefern
+weiterhin alle bisherigen Felder aus. Die zugehörigen Sichten begrenzen den
+Tabellenzugriff, ändern aber nicht die öffentliche Sichtbarkeit dieser Daten.
 
 ## Setup
 

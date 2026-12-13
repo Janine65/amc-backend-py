@@ -75,6 +75,9 @@ Datenbankzugriffe des Browsers.
 | `website.kontakte` | `INSERT`; gegebenenfalls `SELECT` auf `id` für `RETURNING` | Kontaktanfragen aus dem Formular speichern |
 | `website.besucher_sitzung` | `SELECT`, `INSERT`, `UPDATE`; `DELETE` nur für die Aufbewahrungsbereinigung | Besuchersitzungen erfassen, aktualisieren und abgelaufene Daten bereinigen |
 | `website.besucher_seite` | `SELECT`, `INSERT` | Seitenaufrufe erfassen und doppelte Aufrufe erkennen |
+| `website.oeffentliche_parameter` | `SELECT` | Bisher öffentlich ausgegebene Parameterfelder über eine View lesen |
+| `website.oeffentliche_geschaeftsjahre` | `SELECT` | Bisher öffentlich ausgegebene Geschäftsjahrfelder über eine View lesen |
+| `website.adressen_uebersicht(date)` | `EXECUTE` | Nur aggregierte Adresszahlen über eine Funktion lesen |
 
 Für `anlass_anmeldungen` und `kontakte` benötigt die Rolle zusätzlich
 `USAGE` auf den zugehörigen ID-Sequenzen, sofern diese Tabellen ihre IDs über
@@ -110,19 +113,20 @@ Kontaktanfragen bleiben der Admin-Rolle vorbehalten.
 ### Öffentliche Endpunkte vor der Rollenumschaltung prüfen
 
 Die Auswahl der DB-Rolle darf nicht nur anhand des Router-Präfixes erfolgen.
-Einige Übersichts-Endpunkte in Admin-Routern haben derzeit keine
-`CurrentUser`-Dependency, etwa `/adressen/overview`, `/anlaesse/overview` und
-`/clubmeister/overview`. Die Übersichten für Anlässe, Clubmeister und
-Kegelmeister verwenden die Homepage-Session; die Adressübersicht verwendet
-noch die Admin-Session. Öffentliche Endpunkte müssen ausdrücklich mit
-eingeschränkten Rechten betreibbar sein oder eine Authentifizierung verlangen.
+Einige Übersichts-Endpunkte in Admin-Routern haben keine `CurrentUser`-
+Dependency, etwa `/adressen/overview`, `/anlaesse/overview` und
+`/clubmeister/overview`. Diese und die Kegelmeister-Übersicht verwenden die
+Homepage-Session. Die Adressübersicht liest nur aggregierte Zahlen über eine
+Funktion. Öffentliche Endpunkte müssen ausdrücklich mit eingeschränkten
+Rechten betreibbar sein oder eine Authentifizierung verlangen.
 `/clubmeister/calcmeister` löscht und berechnet die Clubmeister-Einträge des
 gewählten Jahres neu und verlangt daher eine Anmeldung. Er verwendet die
 Admin-Verbindung.
 Tests kennzeichnen auch `/kegelmeister/overview` als öffentlich. Zudem sind
-`GET /parameter` und `GET /fiscalyear/getbyyear` derzeit ohne Anmeldung
-erreichbar. Sie liegen in Bereichen, auf die die Homepage-Rolle nach dem
-obigen Konzept nicht uneingeschränkt zugreifen soll.
+`GET /parameter` und `GET /fiscalyear/getbyyear` ohne Anmeldung erreichbar.
+Sie nutzen öffentliche Sichten statt direkter Tabellenrechte. Die Sichten
+geben weiterhin **alle bisherigen Antwortfelder** frei; insbesondere bleiben
+alle Parameterwerte öffentlich abrufbar.
 
 `GET /user/newpass/{email}` ist ebenfalls ohne Login erreichbar und setzt ein
 Passwort zurück. Dieser Ablauf benötigt eine gesonderte Entscheidung über
@@ -206,10 +210,16 @@ allgemeinen Zugriff auf `system.user`.
   Zugriffe vorbereitet.
 - Die getrennten Session-Factories und expliziten Dependencies sind für
   `/public`, die öffentliche Besuchererfassung, die E-Mail-Abmeldung und die
-  öffentlichen Übersichten für Anlässe, Clubmeister und Kegelmeister
+  öffentlichen Übersichten für Adressen, Anlässe, Clubmeister und Kegelmeister
   vorbereitet. Im Modus `single` bleibt die bisherige Verbindung erhalten.
   `DATABASE_ROLE_MODE=dual` verwendet zusätzlich `HOMEPAGE_DATABASE_URL` und
   darf vorerst nur isoliert getestet werden.
+- Die Revision `0011_public_views` stellt die öffentlichen Parameter- und
+  Geschäftsjahrdaten sowie aggregierte Adresszahlen bereit. Sie muss nach der
+  lokalen Revision `0010_fachliche_schemas` ausgeführt werden. Anschließend
+  muss ein berechtigtes Migrationskonto das aktualisierte Rechte-Skript erneut
+  ausführen; ohne diese zusätzlichen Rechte können die Laufzeitrollen die
+  neuen Sichten beziehungsweise die Funktion nicht verwenden.
 - Die schreibende Neuberechnung `/clubmeister/calcmeister` ist jetzt wie die
   Kegelmeister-Neuberechnung nur mit Anmeldung erreichbar. Die öffentliche
   Anzeige freigegebener Ranglisten bleibt unverändert.
@@ -218,13 +228,12 @@ allgemeinen Zugriff auf `system.user`.
   berechtigt. Die Rollen und Passwörter werden separat verwaltet; bestehende
   Rechte über `PUBLIC` und weitere Rollenmitgliedschaften sind vor der
   Verwendung gesondert zu prüfen.
-- **Noch offen:** Die übrigen bisher öffentlichen Endpunkte, insbesondere
-  Passwort-Zurücksetzen, Adressübersicht, Parameterliste und
-  Geschäftsjahr-Abfrage, verwenden weiterhin die Admin-Verbindung. Sie müssen
-  vor dem produktiven Rollenbetrieb gezielt begrenzt und mit echten Rollen
-  getestet werden. Die
-  zeitgesteuerte Bereinigung und der Parameter-Cache verwenden die
+- **Noch offen:** Das öffentliche Passwort-Zurücksetzen verwendet weiterhin
+  die Admin-Verbindung. Es muss vor dem produktiven Rollenbetrieb gesondert
+  abgesichert und mit echten Rollen getestet werden. Die zeitgesteuerte
+  Bereinigung und der Parameter-Cache verwenden die
   Admin-Verbindung. Auch Filterung auf veröffentlichte Daten ist derzeit nicht
   durch Datenbank-Views abgesichert.
-- Die lokale Migration wurde ausgeführt; produktive Systeme müssen vor dem
-  Start der neuen Modelle separat migriert und geprüft werden.
+- Die lokale Migration `0010_fachliche_schemas` wurde ausgeführt.
+  `0011_public_views` wurde nur in einer isolierten Testdatenbank geprüft;
+  lokale und produktive Systeme müssen separat migriert und geprüft werden.

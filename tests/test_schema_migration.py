@@ -27,10 +27,12 @@ async def test_schema_migration_preserves_data_sequences_and_foreign_keys() -> N
     revision = script.get_revision("0010_fachliche_schemas")
     assert revision is not None
     migration = revision.module
+    views_revision = script.get_revision("0011_public_views")
+    assert views_revision is not None
 
-    def run_migration(conn: Connection, operation: str) -> None:
+    def run_migration(conn: Connection, module: object, operation: str) -> None:
         with Operations.context(MigrationContext.configure(conn)):
-            getattr(migration, operation)()
+            getattr(module, operation)()
 
     try:
         async with engine.connect() as conn:
@@ -62,7 +64,28 @@ async def test_schema_migration_preserves_data_sequences_and_foreign_keys() -> N
                         "VALUES ('Beispiel', 'Inhalt', '2026-01-01', true)"
                     )
                 )
-                await conn.run_sync(run_migration, "upgrade")
+                await conn.run_sync(run_migration, migration, "upgrade")
+                await conn.run_sync(run_migration, views_revision.module, "upgrade")
+                public_grants = await conn.scalar(
+                    text(
+                        "SELECT count(*) FROM ("
+                        "  SELECT acl.grantee FROM pg_class c, "
+                        "    LATERAL aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) acl "
+                        "  WHERE c.oid IN ('website.oeffentliche_parameter'::regclass, "
+                        "                  'website.oeffentliche_geschaeftsjahre'::regclass) "
+                        "  UNION ALL "
+                        "  SELECT acl.grantee FROM pg_proc p, "
+                        "    LATERAL aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) acl "
+                        "  WHERE p.oid = 'website.adressen_uebersicht(date)'::regprocedure"
+                        ") grants WHERE grantee = 0"
+                    )
+                )
+                assert public_grants == 0
+                assert (await conn.execute(text("SELECT * FROM website.adressen_uebersicht('2026-01-01')"))).one() == (
+                    0,
+                    0,
+                    0,
+                )
                 row = (await conn.execute(text("SELECT id, titel FROM website.news WHERE titel = 'Beispiel'"))).one()
                 assert row.id == 1
                 next_id = await conn.scalar(
@@ -83,7 +106,8 @@ async def test_schema_migration_preserves_data_sequences_and_foreign_keys() -> N
                     ).scalars()
                 )
                 assert targets == {"verwaltung.adressen", "verwaltung.anlaesse"}
-                await conn.run_sync(run_migration, "downgrade")
+                await conn.run_sync(run_migration, views_revision.module, "downgrade")
+                await conn.run_sync(run_migration, migration, "downgrade")
                 assert await conn.scalar(text("SELECT count(*) FROM public.news")) == 2
                 assert (
                     await conn.scalar(

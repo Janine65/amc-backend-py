@@ -11,11 +11,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font
 from openpyxl.worksheet.worksheet import Worksheet
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_config
-from app.core.database import get_db
+from app.core.database import get_db, get_homepage_db
 from app.core.logging import get_logger
 from app.dependencies import CurrentUser
 from app.models.account import Account
@@ -58,10 +58,19 @@ async def get_fk(_: CurrentUser, db: Annotated[AsyncSession, Depends(get_db)]) -
 
 
 @router.get("/getbyyear", response_model=RetData[FiscalyearEntity | None])
-async def get_by_year(year: int, db: Annotated[AsyncSession, Depends(get_db)]) -> RetData[FiscalyearEntity | None]:
-    row = await db.scalar(select(Fiscalyear).where(Fiscalyear.year == year))
+async def get_by_year(
+    year: int, db: Annotated[AsyncSession, Depends(get_homepage_db)]
+) -> RetData[FiscalyearEntity | None]:
+    result = await db.execute(
+        text(
+            'SELECT id, name, state, year, "createdAt", "updatedAt" FROM website.oeffentliche_geschaeftsjahre '
+            "WHERE year = :year"
+        ),
+        {"year": year},
+    )
+    row = result.mappings().first()
     return RetData(
-        data=FiscalyearEntity.model_validate(row) if row else None,
+        data=FiscalyearEntity.model_validate(dict(row)) if row else None,
         message="Fiscalyear by year",
     )
 

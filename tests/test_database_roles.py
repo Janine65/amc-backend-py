@@ -1,20 +1,23 @@
 """Optional integration checks against a disposable PostgreSQL role-test database."""
 
 import os
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
 from fastapi import Request
-from sqlalchemy import delete, text
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from app.models.adressen import Adressen
 from app.models.anlaesse import Anlaesse
-from app.routers import anlaesse, besucher, clubmeister, kegelmeister, public
+from app.models.fiscalyear import Fiscalyear
+from app.models.parameter import Parameter
+from app.routers import adressen, anlaesse, besucher, clubmeister, fiscalyear, kegelmeister, parameter, public
 from app.schemas.anlass_anmeldung import AnmeldungPublicCreate
 from app.schemas.besucher import BesucherAktivitaet, BesucherAufruf
 from app.schemas.kontakt import KontaktPublicCreate
@@ -36,18 +39,56 @@ async def test_homepage_role_runs_public_operations_and_cannot_read_private_data
     admin_sessions = async_sessionmaker(admin_engine, expire_on_commit=False)
     homepage_sessions = async_sessionmaker(homepage_engine, expire_on_commit=False)
     event_id = None
+    address_ids: list[int] = []
+    parameter_id = None
+    fiscalyear_id = None
+    today = date.today()
     try:
         async with admin_sessions() as admin:
             assert await admin.scalar(text("SELECT current_user")) == "amc_admin"
+            baseline = (
+                await admin.execute(
+                    select(
+                        func.count().filter(Adressen.austritt >= today),
+                        func.count().filter(Adressen.austritt >= today, Adressen.sam_mitglied.is_(True)),
+                        func.count().filter(Adressen.austritt >= today, Adressen.sam_mitglied.is_(False)),
+                    )
+                )
+            ).one()
             event = Anlaesse(
                 datum=(datetime.now(UTC) + timedelta(days=30)).date(),
                 name="Role test",
                 longname="Role test",
                 status=1,
             )
-            admin.add(event)
+            now = datetime.now(UTC)
+            members = [
+                Adressen(
+                    name="Test",
+                    vorname="Max",
+                    adresse="Test",
+                    plz=1000,
+                    ort="Test",
+                    createdAt=now,
+                    updatedAt=now,
+                    austritt=leaving,
+                    sam_mitglied=sam,
+                )
+                for leaving, sam in (
+                    (today + timedelta(days=1), True),
+                    (today, False),
+                    (today - timedelta(days=1), True),
+                    (None, False),
+                )
+            ]
+            param = Parameter(key=f"TEST_{uuid4().hex}", value="sichtbar", createdAt=now, updatedAt=now)
+            year = Fiscalyear(name="Rollentest", year=8765, state=1, createdAt=now, updatedAt=now)
+            admin.add_all([event, *members, param, year])
             await admin.commit()
             event_id = event.id
+            address_ids = [member.id for member in members]
+            parameter_id = param.id
+            fiscalyear_id = year.id
 
         monkeypatch.setattr(public, "verify_turnstile", AsyncMock())
         monkeypatch.setattr(public, "send_mail", AsyncMock())
@@ -66,6 +107,34 @@ async def test_homepage_role_runs_public_operations_and_cannot_read_private_data
             assert (await anlaesse.get_overview(db)).data is not None
             assert (await clubmeister.overview(db)).data is not None
             assert (await kegelmeister.overview(db)).data is not None
+            overview = (await adressen.get_overview(db)).data
+            assert overview is not None
+            assert overview == [
+                {"label": "Aktive Mitglieder", "value": baseline[0] + 2},
+                {"label": "SAM Mitglieder", "value": baseline[1] + 1},
+                {"label": "Freimitglieder", "value": baseline[2] + 1},
+            ]
+            params = (await parameter.find_all(db)).data
+            assert params is not None
+            actual_param = next(p for p in params if p.id == parameter_id)
+            assert actual_param.model_dump() == {
+                "id": parameter_id,
+                "key": param.key,
+                "value": "sichtbar",
+                "createdAt": now,
+                "updatedAt": now,
+            }
+            fy = (await fiscalyear.get_by_year(8765, db)).data
+            assert fy is not None
+            assert fy.model_dump() == {
+                "id": fiscalyear_id,
+                "name": "Rollentest",
+                "state": 1,
+                "year": 8765,
+                "createdAt": now,
+                "updatedAt": now,
+            }
+            assert (await fiscalyear.get_by_year(8764, db)).data is None
             await public.create_anmeldung(
                 request=request,
                 body=AnmeldungPublicCreate(
@@ -101,7 +170,13 @@ async def test_homepage_role_runs_public_operations_and_cannot_read_private_data
                 db=db,
             )
             await db.rollback()
-            for table in ('system."user"', "system.auth_mfa", "buchhaltung.account"):
+            for table in (
+                'system."user"',
+                "system.auth_mfa",
+                "system.parameter",
+                "buchhaltung.account",
+                "buchhaltung.fiscalyear",
+            ):
                 with pytest.raises(DBAPIError):
                     await db.execute(text(f"SELECT * FROM {table}"))
                 await db.rollback()
@@ -118,6 +193,9 @@ async def test_homepage_role_runs_public_operations_and_cannot_read_private_data
         if event_id is not None:
             async with admin_sessions() as admin:
                 await admin.execute(delete(Anlaesse).where(Anlaesse.id == event_id))
+                await admin.execute(delete(Adressen).where(Adressen.id.in_(address_ids)))
+                await admin.execute(delete(Parameter).where(Parameter.id == parameter_id))
+                await admin.execute(delete(Fiscalyear).where(Fiscalyear.id == fiscalyear_id))
                 await admin.commit()
         await homepage_engine.dispose()
         await admin_engine.dispose()
