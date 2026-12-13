@@ -17,10 +17,11 @@ if TYPE_CHECKING:  # pragma: no cover
 
 class Sessions(Base):
     __tablename__ = "sessions"
+    __table_args__ = {"schema": "system"}
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     sid: Mapped[str] = mapped_column(String(45), unique=True, nullable=False)
-    userid: Mapped[str | None] = mapped_column(String(45), ForeignKey("user.userid"), nullable=True)
+    userid: Mapped[str | None] = mapped_column(String(45), ForeignKey("system.user.userid"), nullable=True)
     expires: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
     data: Mapped[str | None] = mapped_column(Text, nullable=True)
     createdAt: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True), nullable=True)

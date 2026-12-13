@@ -17,6 +17,7 @@ if TYPE_CHECKING:  # pragma: no cover
 
 class Anlaesse(Base):
     __tablename__ = "anlaesse"
+    __table_args__ = {"schema": "verwaltung"}
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     datum: Mapped[date] = mapped_column(Date, nullable=False)
@@ -28,7 +29,7 @@ class Anlaesse(Base):
     nachkegeln: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     istmotorrad: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     gaeste: Mapped[int | None] = mapped_column(SmallInteger, default=0, nullable=True)
-    anlaesseid: Mapped[int | None] = mapped_column(Integer, ForeignKey("anlaesse.id"), nullable=True)
+    anlaesseid: Mapped[int | None] = mapped_column(Integer, ForeignKey("verwaltung.anlaesse.id"), nullable=True)
     createdAt: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
     updatedAt: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
     status: Mapped[int] = mapped_column(SmallInteger, default=1, nullable=False)

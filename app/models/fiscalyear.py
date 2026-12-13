@@ -18,6 +18,7 @@ if TYPE_CHECKING:  # pragma: no cover
 
 class Fiscalyear(Base):
     __tablename__ = "fiscalyear"
+    __table_args__ = {"schema": "buchhaltung"}
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     name: Mapped[str | None] = mapped_column(String(255), nullable=True)

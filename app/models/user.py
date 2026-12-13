@@ -18,6 +18,7 @@ if TYPE_CHECKING:  # pragma: no cover
 
 class User(Base):
     __tablename__ = "user"
+    __table_args__ = {"schema": "system"}
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     userid: Mapped[str | None] = mapped_column(String(45), unique=True, nullable=True)

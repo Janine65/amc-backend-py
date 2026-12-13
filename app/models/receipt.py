@@ -17,6 +17,7 @@ if TYPE_CHECKING:  # pragma: no cover
 
 class Receipt(Base):
     __tablename__ = "receipt"
+    __table_args__ = {"schema": "buchhaltung"}
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     receipt: Mapped[str] = mapped_column(Text, nullable=False)

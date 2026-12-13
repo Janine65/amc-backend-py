@@ -13,6 +13,7 @@ from app.models.base import Base
 
 class JahrFreigabe(Base):
     __tablename__ = "jahr_freigabe"
+    __table_args__ = {"schema": "meisterschaft"}
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     jahr: Mapped[str] = mapped_column(String(4), unique=True, nullable=False)

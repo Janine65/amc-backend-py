@@ -1,7 +1,6 @@
 """Öffentliche Endpunkte für die Homepage (kein Login erforderlich).
 
-Alle Endpunkte sind read-only, ausser der Anlass-Anmeldung. Die
-Meisterschafts-Daten werden nur ausgeliefert, wenn das Jahr in
+Die Meisterschafts-Daten werden nur ausgeliefert, wenn das Jahr in
 ``jahr_freigabe`` freigegeben wurde.
 """
 
@@ -14,6 +13,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import load_only, raiseload
 
 from app.core.config import get_config
 from app.core.database import get_db
@@ -55,7 +55,15 @@ async def get_news(
     limit: int = Query(default=20, ge=1, le=100),
 ) -> RetData[list[NewsPublic]]:
     rows = (
-        (await db.execute(select(News).where(News.publiziert.is_(True)).order_by(News.datum.desc()).limit(limit)))
+        (
+            await db.execute(
+                select(News)
+                .options(load_only(News.id, News.titel, News.text, News.bild, News.datum), raiseload("*"))
+                .where(News.publiziert.is_(True))
+                .order_by(News.datum.desc())
+                .limit(limit)
+            )
+        )
         .scalars()
         .all()
     )
@@ -70,7 +78,13 @@ async def get_berichte(
     rows = (
         (
             await db.execute(
-                select(Bericht).where(Bericht.publiziert.is_(True)).order_by(Bericht.datum.desc()).limit(limit)
+                select(Bericht)
+                .options(
+                    load_only(Bericht.id, Bericht.titel, Bericht.text, Bericht.datei, Bericht.datum), raiseload("*")
+                )
+                .where(Bericht.publiziert.is_(True))
+                .order_by(Bericht.datum.desc())
+                .limit(limit)
             )
         )
         .scalars()
@@ -86,6 +100,20 @@ async def get_agenda(db: Annotated[AsyncSession, Depends(get_db)]) -> RetData[li
         (
             await db.execute(
                 select(Anlaesse)
+                .options(
+                    load_only(
+                        Anlaesse.id,
+                        Anlaesse.datum,
+                        Anlaesse.name,
+                        Anlaesse.beschreibung,
+                        Anlaesse.istkegeln,
+                        Anlaesse.istmotorrad,
+                        Anlaesse.zeit_von,
+                        Anlaesse.zeit_bis,
+                        Anlaesse.ort,
+                    ),
+                    raiseload("*"),
+                )
                 .where(
                     and_(
                         Anlaesse.datum >= today,
@@ -123,7 +151,21 @@ async def create_anmeldung(
 
     await verify_turnstile(body.turnstile_token, action="anmeldung")
 
-    anlass = await db.get(Anlaesse, body.anlassid)
+    anlass = await db.get(
+        Anlaesse,
+        body.anlassid,
+        options=(
+            load_only(
+                Anlaesse.id,
+                Anlaesse.status,
+                Anlaesse.datum,
+                Anlaesse.istkegeln,
+                Anlaesse.istmotorrad,
+                Anlaesse.name,
+            ),
+            raiseload("*"),
+        ),
+    )
     today = datetime.now(UTC).date()
     if anlass is None or anlass.status != 1 or anlass.datum < today:
         raise HTTPException(status_code=404, detail="Anlass nicht gefunden oder bereits vorbei.")
@@ -133,7 +175,7 @@ async def create_anmeldung(
         raise HTTPException(status_code=400, detail="Für Motorrad-Anlässe ist keine Anmeldung nötig.")
 
     existing = await db.scalar(
-        select(AnlassAnmeldung).where(
+        select(AnlassAnmeldung.id).where(
             and_(
                 AnlassAnmeldung.anlassid == body.anlassid,
                 AnlassAnmeldung.email == str(body.email).lower(),
@@ -144,8 +186,8 @@ async def create_anmeldung(
         raise HTTPException(status_code=409, detail="Für diese E-Mail-Adresse existiert bereits eine Anmeldung.")
 
     # Adresse automatisch verknüpfen (Name, Vorname, E-Mail)
-    adresse = await db.scalar(
-        select(Adressen).where(
+    adresse_id = await db.scalar(
+        select(Adressen.id).where(
             and_(
                 func.lower(Adressen.name) == body.name.strip().lower(),
                 func.lower(Adressen.vorname) == body.vorname.strip().lower(),
@@ -158,7 +200,7 @@ async def create_anmeldung(
     db.add(
         AnlassAnmeldung(
             anlassid=body.anlassid,
-            adresseid=adresse.id if adresse else None,
+            adresseid=adresse_id,
             name=body.name.strip(),
             vorname=body.vorname.strip(),
             email=str(body.email).lower(),
@@ -176,7 +218,7 @@ async def create_anmeldung(
     smtp_cfg = (cfg.raw or {}).get(signature)
 
     message = f"<p>{body.vorname} {body.name} hat sich für den Anlass {anlass.name} am {anlass.datum.strftime('%d.%m.%Y')} angemeldet.</p>"
-    if adresse is None:
+    if adresse_id is None:
         message += "<p>Auf der Datenbank konnte keine passende Adresse mit diesem Namen, Vornamen und dieser E-Mail-Adresse gefunden werden.</p>"
     if smtp_cfg is None:
         raise RuntimeError(f'SMTP configuration for signature "{signature}" is missing.')
@@ -285,6 +327,7 @@ async def get_jahre(db: Annotated[AsyncSession, Depends(get_db)]) -> RetData[lis
         (
             await db.execute(
                 select(JahrFreigabe)
+                .options(load_only(JahrFreigabe.jahr, JahrFreigabe.clubmeister, JahrFreigabe.kegelmeister))
                 .where(or_(JahrFreigabe.clubmeister.is_(True), JahrFreigabe.kegelmeister.is_(True)))
                 .order_by(JahrFreigabe.jahr.desc())
             )
@@ -296,7 +339,11 @@ async def get_jahre(db: Annotated[AsyncSession, Depends(get_db)]) -> RetData[lis
 
 
 async def _check_freigabe(db: AsyncSession, jahr: str, art: str) -> None:
-    freigabe = await db.scalar(select(JahrFreigabe).where(JahrFreigabe.jahr == jahr))
+    freigabe = await db.scalar(
+        select(JahrFreigabe)
+        .options(load_only(JahrFreigabe.jahr, JahrFreigabe.clubmeister, JahrFreigabe.kegelmeister))
+        .where(JahrFreigabe.jahr == jahr)
+    )
     if freigabe is None or not getattr(freigabe, art):
         raise HTTPException(status_code=404, detail="Dieses Jahr ist nicht freigegeben.")
 
@@ -319,6 +366,16 @@ async def get_clubmeister(jahr: str, db: Annotated[AsyncSession, Depends(get_db)
         (
             await db.execute(
                 select(Clubmeister)
+                .options(
+                    load_only(
+                        Clubmeister.rang,
+                        Clubmeister.vorname,
+                        Clubmeister.nachname,
+                        Clubmeister.punkte,
+                        Clubmeister.anlaesse,
+                    ),
+                    raiseload("*"),
+                )
                 .where(and_(Clubmeister.jahr == jahr, Clubmeister.status.is_(True)))
                 .order_by(Clubmeister.rang.asc())
             )
@@ -336,6 +393,16 @@ async def get_kegelmeister(jahr: str, db: Annotated[AsyncSession, Depends(get_db
         (
             await db.execute(
                 select(Kegelmeister)
+                .options(
+                    load_only(
+                        Kegelmeister.rang,
+                        Kegelmeister.vorname,
+                        Kegelmeister.nachname,
+                        Kegelmeister.punkte,
+                        Kegelmeister.anlaesse,
+                    ),
+                    raiseload("*"),
+                )
                 .where(and_(Kegelmeister.jahr == jahr, Kegelmeister.status.is_(True)))
                 .order_by(Kegelmeister.rang.asc())
             )

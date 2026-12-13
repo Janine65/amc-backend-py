@@ -16,9 +16,14 @@ if TYPE_CHECKING:  # pragma: no cover
 
 class JournalReceipt(Base):
     __tablename__ = "journal_receipt"
+    __table_args__ = {"schema": "buchhaltung"}
 
-    journalid: Mapped[int] = mapped_column(Integer, ForeignKey("journal.id", ondelete="CASCADE"), primary_key=True)
-    receiptid: Mapped[int] = mapped_column(Integer, ForeignKey("receipt.id", ondelete="CASCADE"), primary_key=True)
+    journalid: Mapped[int] = mapped_column(
+        Integer, ForeignKey("buchhaltung.journal.id", ondelete="CASCADE"), primary_key=True
+    )
+    receiptid: Mapped[int] = mapped_column(
+        Integer, ForeignKey("buchhaltung.receipt.id", ondelete="CASCADE"), primary_key=True
+    )
 
     journal: Mapped[Journal] = relationship("Journal", back_populates="journal_receipt")
     receipt: Mapped[Receipt] = relationship("Receipt", back_populates="journal_receipt", lazy="selectin")

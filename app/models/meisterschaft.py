@@ -19,11 +19,11 @@ if TYPE_CHECKING:  # pragma: no cover
 
 class Meisterschaft(Base):
     __tablename__ = "meisterschaft"
-    __table_args__ = (UniqueConstraint("mitgliedid", "eventid", name="eventmitglied"),)
+    __table_args__ = (UniqueConstraint("mitgliedid", "eventid", name="eventmitglied"), {"schema": "meisterschaft"})
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    mitgliedid: Mapped[int] = mapped_column(Integer, ForeignKey("adressen.id"), default=0, nullable=False)
-    eventid: Mapped[int] = mapped_column(Integer, ForeignKey("anlaesse.id"), default=0, nullable=False)
+    mitgliedid: Mapped[int] = mapped_column(Integer, ForeignKey("verwaltung.adressen.id"), default=0, nullable=False)
+    eventid: Mapped[int] = mapped_column(Integer, ForeignKey("verwaltung.anlaesse.id"), default=0, nullable=False)
     punkte: Mapped[int | None] = mapped_column(SmallInteger, default=50, nullable=True)
     wurf1: Mapped[int | None] = mapped_column(SmallInteger, default=0, nullable=True)
     wurf2: Mapped[int | None] = mapped_column(SmallInteger, default=0, nullable=True)

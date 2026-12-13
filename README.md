@@ -12,9 +12,21 @@ Python / FastAPI für die AMC Internal Application.
 - **openpyxl** (Excel), **reportlab** (PDF), **qrbill** (Swiss QR-Bill)
 - **fastapi-mail** für SMTP
 
-Das Datenbankschema entspricht 1:1 dem bestehenden Prisma-Schema – die SQLAlchemy-Modelle
-sind so getypt, dass keine Migration nötig ist. Alembic ist für künftige Änderungen
-konfiguriert (`autogenerate` ist deaktiviert; nur manuelle Revisionen).
+Das bestehende Prisma-Schema wird mit manuellen Alembic-Revisionen
+weitergeführt. Revision `0010_fachliche_schemas` verschiebt die bestehenden
+Tabellen aus `public` in fachliche Schemas; die Modelle verwenden diese
+Schemanamen explizit.
+
+**Vor dem Start dieser Version** die Migration während eines Wartungsfensters
+mit einem geeigneten Migrationskonto ausführen. Zuerst ein Backup erstellen
+und das Verfahren auf einer Datenbankkopie prüfen. Die Migration und das
+Backend-Update müssen zusammen erfolgen; ältere Backend-Versionen erwarten
+weiterhin Tabellen in `public`. Die Rückmigration verschiebt die Tabellen
+zurück und lässt die angelegten Schemas bestehen.
+
+Die Trennung in die DB-Rollen `amc_homepage` und `amc_admin` ist noch nicht
+implementiert. Bis dahin verwendet das Backend weiterhin seine bisherige
+Datenbankverbindung; allein die neuen Schemas trennen keine Zugriffsrechte.
 
 ## Setup
 

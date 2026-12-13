@@ -23,6 +23,7 @@ from reportlab.lib.units import mm
 from reportlab.lib.utils import simpleSplit
 from reportlab.pdfgen import canvas
 from sqlalchemy import asc, func, select
+from sqlalchemy import update as sa_update
 from sqlalchemy.ext.asyncio import AsyncSession
 from svglib.svglib import svg2rlg
 
@@ -246,14 +247,15 @@ async def unsubscribe_confirm(email: str, token: str, db: Annotated[AsyncSession
             _unsubscribe_page("<h1>Ungültiger Link</h1><p>Dieser Abmelde-Link ist ungültig.</p>"),
             status_code=400,
         )
-    rows = (
-        (await db.execute(select(Adressen).where(func.lower(Adressen.email) == email.strip().lower()))).scalars().all()
+    rows = await db.execute(
+        sa_update(Adressen)
+        .where(func.lower(Adressen.email) == email.strip().lower())
+        .values(unsubscribe=True, updatedAt=datetime.now(UTC))
+        .returning(Adressen.id)
     )
-    for adresse in rows:
-        adresse.unsubscribe = True
-        adresse.updatedAt = datetime.now(UTC)
+    affected = len(rows.scalars().all())
     await db.commit()
-    logger.info("Unsubscribe via link: email=%s, betroffene Adressen=%d", email, len(rows))
+    logger.info("Unsubscribe via link: email=%s, betroffene Adressen=%d", email, affected)
     return HTMLResponse(
         _unsubscribe_page(
             "<h1>Abgemeldet</h1>"

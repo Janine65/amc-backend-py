@@ -18,11 +18,11 @@ if TYPE_CHECKING:  # pragma: no cover
 
 class Budget(Base):
     __tablename__ = "budget"
-    __table_args__ = (UniqueConstraint("account", "year", name="budget_unique"),)
+    __table_args__ = (UniqueConstraint("account", "year", name="budget_unique"), {"schema": "buchhaltung"})
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    account: Mapped[int] = mapped_column(Integer, ForeignKey("account.id"), nullable=False)
-    year: Mapped[int] = mapped_column(Integer, ForeignKey("fiscalyear.year"), nullable=False)
+    account: Mapped[int] = mapped_column(Integer, ForeignKey("buchhaltung.account.id"), nullable=False)
+    year: Mapped[int] = mapped_column(Integer, ForeignKey("buchhaltung.fiscalyear.year"), nullable=False)
     memo: Mapped[str | None] = mapped_column(String(255), nullable=True)
     amount: Mapped[float | None] = mapped_column(Float, nullable=True)
     createdAt: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True), nullable=True)

@@ -24,7 +24,7 @@ from app.utils import besucher as utils
 async def db():
     url, _ = _split_schema(get_config().database_url)
     schema = "test_besucher_" + uuid4().hex
-    engine = create_async_engine(url, connect_args={"server_settings": {"search_path": schema}})
+    engine = create_async_engine(url, execution_options={"schema_translate_map": {"website": schema}})
     async with engine.begin() as connection:
         await connection.execute(CreateSchema(schema))
         await connection.run_sync(BesucherSitzung.__table__.create)

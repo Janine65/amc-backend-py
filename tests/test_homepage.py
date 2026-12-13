@@ -8,6 +8,82 @@ from unittest.mock import AsyncMock
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Session
+
+from app.routers import adressen, public
+
+
+async def test_public_queries_do_not_load_related_private_data() -> None:
+    engine = create_engine(
+        "sqlite://", execution_options={"schema_translate_map": {"verwaltung": None, "meisterschaft": None}}
+    )
+    try:
+        with engine.begin() as conn:
+            conn.exec_driver_sql(
+                "CREATE TABLE anlaesse (id INTEGER PRIMARY KEY, datum DATE, name TEXT, beschreibung TEXT, "
+                "istkegeln BOOLEAN, istmotorrad BOOLEAN, zeit_von TIME, zeit_bis TIME, ort TEXT, "
+                "status INTEGER, nachkegeln BOOLEAN)"
+            )
+            conn.exec_driver_sql(
+                "INSERT INTO anlaesse VALUES (1, '2999-01-01', 'Ausflug', NULL, 0, 0, NULL, NULL, NULL, 1, 0)"
+            )
+            conn.exec_driver_sql(
+                "CREATE TABLE jahr_freigabe (id INTEGER PRIMARY KEY, jahr TEXT, clubmeister BOOLEAN, "
+                "kegelmeister BOOLEAN)"
+            )
+            conn.exec_driver_sql("INSERT INTO jahr_freigabe VALUES (1, '2026', 1, 0)")
+            conn.exec_driver_sql(
+                "CREATE TABLE clubmeister (id INTEGER PRIMARY KEY, jahr TEXT, rang INTEGER, vorname TEXT, "
+                "nachname TEXT, punkte INTEGER, anlaesse INTEGER, status BOOLEAN)"
+            )
+            conn.exec_driver_sql("INSERT INTO clubmeister VALUES (1, '2026', 1, 'Max', 'Muster', 42, 2, 1)")
+        with Session(engine) as session:
+            db = AsyncMock(spec=AsyncSession)
+            db.execute.side_effect = session.execute
+            db.scalar.side_effect = session.scalar
+            agenda = await public.get_agenda(db)
+            ranking = await public.get_clubmeister("2026", db)
+            assert [(event.id, event.name) for event in agenda.data] == [(1, "Ausflug")]
+            assert [(item.vorname, item.nachname) for item in ranking.data] == [("Max", "M.")]
+            with pytest.raises(public.HTTPException) as exc:
+                await public.get_kegelmeister("2026", db)
+            assert exc.value.status_code == 404
+    finally:
+        engine.dispose()
+
+
+async def test_unsubscribe_updates_only_matching_addresses(monkeypatch: pytest.MonkeyPatch) -> None:
+    engine = create_engine("sqlite://", execution_options={"schema_translate_map": {"verwaltung": None}})
+    try:
+        with engine.begin() as conn:
+            conn.exec_driver_sql(
+                'CREATE TABLE adressen (id INTEGER PRIMARY KEY, email TEXT, unsubscribe BOOLEAN, "updatedAt" TIMESTAMP)'
+            )
+            conn.exec_driver_sql(
+                "INSERT INTO adressen (id, email, unsubscribe) VALUES "
+                "(1, 'Max@example.com', 0), (2, 'max@example.com', 0), (3, 'other@example.com', 0)"
+            )
+        monkeypatch.setattr(adressen, "verify_token", lambda email, token: token == "valid")
+        with Session(engine) as session:
+            db = AsyncMock(spec=AsyncSession)
+            db.execute.side_effect = session.execute
+            db.commit.side_effect = session.commit
+            invalid = await adressen.unsubscribe_confirm("max@example.com", "invalid", db)
+            assert invalid.status_code == 400
+            db.execute.assert_not_awaited()
+            response = await adressen.unsubscribe_confirm("max@example.com", "valid", db)
+            assert response.status_code == 200
+            rows = (
+                session.connection()
+                .exec_driver_sql('SELECT id, unsubscribe, "updatedAt" IS NOT NULL FROM adressen ORDER BY id')
+                .all()
+            )
+            assert rows == [(1, 1, 1), (2, 1, 1), (3, 0, 0)]
+    finally:
+        engine.dispose()
+
 
 # ---------------------------------------------------------------------------
 # /public – ohne Login erreichbar

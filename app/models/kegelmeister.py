@@ -17,14 +17,14 @@ if TYPE_CHECKING:  # pragma: no cover
 
 class Kegelmeister(Base):
     __tablename__ = "kegelmeister"
-    __table_args__ = (UniqueConstraint("jahr", "rang", name="kegelmeister_unique"),)
+    __table_args__ = (UniqueConstraint("jahr", "rang", name="kegelmeister_unique"), {"schema": "meisterschaft"})
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     jahr: Mapped[str] = mapped_column(String(4), nullable=False)
     rang: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     vorname: Mapped[str | None] = mapped_column(String(255), nullable=True)
     nachname: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    mitgliedid: Mapped[int] = mapped_column(SmallInteger, ForeignKey("adressen.id"), nullable=False)
+    mitgliedid: Mapped[int] = mapped_column(SmallInteger, ForeignKey("verwaltung.adressen.id"), nullable=False)
     punkte: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     anlaesse: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     babeli: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)

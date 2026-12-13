@@ -19,6 +19,7 @@ if TYPE_CHECKING:  # pragma: no cover
 
 class Adressen(Base):
     __tablename__ = "adressen"
+    __table_args__ = {"schema": "verwaltung"}
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     mnr: Mapped[int | None] = mapped_column(Integer, unique=True, nullable=True)
@@ -47,7 +48,7 @@ class Adressen(Base):
     motojournal: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     austritt: Mapped[date | None] = mapped_column(Date, nullable=True)
     austritt_mail: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
-    adressenid: Mapped[int | None] = mapped_column(Integer, ForeignKey("adressen.id"), nullable=True)
+    adressenid: Mapped[int | None] = mapped_column(Integer, ForeignKey("verwaltung.adressen.id"), nullable=True)
     jahrgang: Mapped[int | None] = mapped_column(Integer, nullable=True)
     arbeitgeber: Mapped[str | None] = mapped_column(String(50), nullable=True)
     pensioniert: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)

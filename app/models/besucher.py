@@ -14,6 +14,7 @@ from app.models.base import Base
 
 class BesucherZaehler(Base):
     __tablename__ = "besucher_zaehler"
+    __table_args__ = {"schema": "website"}
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     zaehler: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
@@ -22,6 +23,7 @@ class BesucherZaehler(Base):
 
 class BesucherSitzung(Base):
     __tablename__ = "besucher_sitzung"
+    __table_args__ = {"schema": "website"}
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
     started_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), index=True)
@@ -37,8 +39,11 @@ class BesucherSitzung(Base):
 
 class BesucherSeite(Base):
     __tablename__ = "besucher_seite"
+    __table_args__ = {"schema": "website"}
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
-    session_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("besucher_sitzung.id", ondelete="CASCADE"), index=True)
+    session_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("website.besucher_sitzung.id", ondelete="CASCADE"), index=True
+    )
     path: Mapped[str] = mapped_column(String(100))
     created_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True))

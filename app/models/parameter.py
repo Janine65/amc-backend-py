@@ -13,6 +13,7 @@ from app.models.base import Base
 
 class Parameter(Base):
     __tablename__ = "parameter"
+    __table_args__ = {"schema": "system"}
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     key: Mapped[str] = mapped_column(String(45), unique=True, nullable=False)

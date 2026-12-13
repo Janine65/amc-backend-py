@@ -325,6 +325,33 @@ def test_registration_verifies_before_database_and_mail(
     assert len(requests) == (1 if token and token.strip() and len(token) <= 2048 else 0)
 
 
+def test_registration_links_only_matching_address_id(
+    monkeypatch: pytest.MonkeyPatch, contact_client: tuple[TestClient, AsyncMock, AsyncMock]
+) -> None:
+    client, db, mail = contact_client
+    db.get.return_value = SimpleNamespace(
+        status=1, datum=date.today() + timedelta(days=30), istkegeln=False, istmotorrad=False, name="Testanlass"
+    )
+    db.scalar.side_effect = [None, 42]
+    _mock_siteverify(monkeypatch, httpx.Response(200, json={"success": True, "action": "anmeldung"}))
+    response = client.post(
+        "/public/anmeldung",
+        json={
+            "anlassid": 1,
+            "name": "Muster",
+            "vorname": "Max",
+            "email": "max@example.com",
+            "turnstile_token": "test-token",
+        },
+    )
+    assert response.status_code == 201, response.text
+    assert db.add.call_args.args[0].adresseid == 42
+    for call in db.scalar.await_args_list:
+        assert len(call.args[0].selected_columns) == 1
+        assert next(iter(call.args[0].selected_columns)).name == "id"
+    mail.assert_awaited_once()
+
+
 @pytest.mark.parametrize(
     ("event_state", "status"),
     [("missing", 404), ("cancelled", 404), ("past", 404), ("kegeln", 400), ("motorrad", 400), ("duplicate", 409)],

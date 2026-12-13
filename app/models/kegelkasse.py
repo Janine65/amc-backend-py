@@ -18,6 +18,7 @@ if TYPE_CHECKING:  # pragma: no cover
 
 class Kegelkasse(Base):
     __tablename__ = "kegelkasse"
+    __table_args__ = {"schema": "buchhaltung"}
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     datum: Mapped[date] = mapped_column(Date, unique=True, nullable=False)
@@ -35,10 +36,10 @@ class Kegelkasse(Base):
     franken100: Mapped[int] = mapped_column(Integer, nullable=False)
     total: Mapped[float] = mapped_column(Float, nullable=False)
     differenz: Mapped[float] = mapped_column(Float, nullable=False)
-    journalid: Mapped[int | None] = mapped_column(Integer, ForeignKey("journal.id"), nullable=True)
+    journalid: Mapped[int | None] = mapped_column(Integer, ForeignKey("buchhaltung.journal.id"), nullable=True)
     createdAt: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
     updatedAt: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
-    userid: Mapped[int | None] = mapped_column(Integer, ForeignKey("user.id"), nullable=True)
+    userid: Mapped[int | None] = mapped_column(Integer, ForeignKey("system.user.id"), nullable=True)
 
     journal: Mapped[Journal | None] = relationship("Journal", back_populates="kegelkasse", lazy="selectin")
     user: Mapped[User | None] = relationship("User", back_populates="kegelkasse", lazy="selectin")

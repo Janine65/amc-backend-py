@@ -13,8 +13,9 @@ from app.models.base import Base
 
 class AuthMfa(Base):
     __tablename__ = "auth_mfa"
+    __table_args__ = {"schema": "system"}
 
-    user_id: Mapped[int] = mapped_column(ForeignKey("user.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("system.user.id", ondelete="CASCADE"), primary_key=True)
     secret: Mapped[str | None] = mapped_column(Text, nullable=True)
     backup_hashes: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     last_step: Mapped[int | None] = mapped_column(Integer, nullable=True)
