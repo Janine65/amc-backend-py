@@ -69,7 +69,8 @@ Datenbankzugriffe des Browsers.
 | `website.anlass_fuer_anmeldung` | `SELECT` | Aktuellen, freigegebenen Anlass vor einer Anmeldung prüfen |
 | `website.anlaesse_uebersicht(date,date,date)` | `EXECUTE` | Aggregierte Anlasszahlen für die Übersicht lesen |
 | `verwaltung.anlass_anmeldungen` | `SELECT`, `INSERT` | Doppelte Anmeldung prüfen und neue Anmeldung speichern |
-| `verwaltung.adressen` | eingeschränktes `SELECT` auf `id`, `name`, `vorname`, `email`; `UPDATE` auf `unsubscribe`, `updatedAt` | Mitglied bei einer Anmeldung zuordnen und Abmeldung vom E-Mail-Versand speichern |
+| `website.adresse_fuer_anmeldung(text,text,text)` | `EXECUTE` | ID eines passenden Mitglieds für eine Anmeldung ermitteln |
+| `website.adressen_abmelden(text,timestamptz)` | `EXECUTE` | E-Mail-Adressen vom Massenversand abmelden |
 | `website.oeffentliche_jahre` | `SELECT` | Freigegebene Meisterschaftsjahre prüfen |
 | `website.oeffentliche_clubmeister` | `SELECT` | Freigegebene Clubmeister-Rangliste ausliefern |
 | `website.oeffentliche_kegelmeister` | `SELECT` | Freigegebene Kegelmeister-Rangliste ausliefern |
@@ -89,12 +90,14 @@ die Besuchersitzungen und Seitenaufrufe verwenden UUIDs.
 
 ### Einschränkungen und notwendige Anpassungen
 
-- Die Anmeldung liest für die Mitgliedszuordnung nur die ID und die
-  Filterspalten Name, Vorname und E-Mail; auch bei der Duplikatsprüfung wird
-  nur die ID gelesen. Eine eng begrenzte Funktion könnte den direkten Zugriff
-  auf Mitgliedsdaten zusätzlich reduzieren.
-- Der Abmeldelink verwendet ein gezieltes `UPDATE` und gibt für die
-  Protokollierung nur die ID zurück.
+- Die Mitgliedszuordnung gibt bei Übereinstimmung von Name, Vorname und
+  E-Mail nur eine ID zurück. Die Funktion kann mit bekannten oder erratenen
+  Angaben aufgerufen werden; sie ist kein Schutz gegen gezieltes Abfragen.
+  Auch bei der Duplikatsprüfung wird nur die ID gelesen.
+- Der Abmeldelink prüft das Token im Backend; die Datenbankfunktion ändert nur
+  Abmeldestatus und Änderungszeitpunkt und gibt die Anzahl zurück. Wer die
+  Homepage-Datenbankrolle direkt verwenden kann, kann die Funktion für eine
+  bekannte E-Mail-Adresse ohne Token ausführen.
 - Öffentliche News und Berichte lesen nur veröffentlichte Zeilen über
   Datenbank-Views. Ranglisten-Views enthalten nur aktive Einträge
   freigegebener Jahre und kürzen Nachnamen bereits in der Datenbank.
@@ -247,6 +250,13 @@ allgemeinen Zugriff auf `system.user`.
   ausführen. Erst das Skript entzieht die direkten Leserechte auf die
   Anlasstabelle. Bei einem Downgrade müssen für eine alte Backend-Version
   auch die vorherigen Tabellenrechte wiederhergestellt werden.
+- Die Revision `0015_public_addresses` ergänzt Funktionen für
+  Mitgliedszuordnung und Abmeldung. Der Funktionseigentümer benötigt Lese-
+  beziehungsweise Änderungsrechte auf Adressen. Nach der Migration muss der
+  berechtigte Owner das aktualisierte Rechte-Skript erneut ausführen. Erst
+  dieses entzieht die direkten Lese- und Änderungsrechte der Homepage-Rolle.
+  Bei einem Downgrade müssen die vorherigen Tabellenrechte wiederhergestellt
+  werden.
 - Die schreibende Neuberechnung `/clubmeister/calcmeister` ist jetzt wie die
   Kegelmeister-Neuberechnung nur mit Anmeldung erreichbar. Die öffentliche
   Anzeige freigegebener Ranglisten bleibt unverändert.
@@ -259,10 +269,9 @@ allgemeinen Zugriff auf `system.user`.
   die Admin-Verbindung. Es muss vor dem produktiven Rollenbetrieb gesondert
   abgesichert und mit echten Rollen getestet werden. Die zeitgesteuerte
   Bereinigung und der Parameter-Cache verwenden die
-  Admin-Verbindung. Mitgliedszuordnung und E-Mail-Abmeldung verwenden noch
-  direkte, spaltenbegrenzte Adressrechte.
+  Admin-Verbindung.
 - Laut Rückmeldung wurde die lokale Datenbank bis einschließlich
-  `0012_published_content_views` angepasst. Der lokale Stand von
-  `0013_public_rankings` ist nicht gesondert bestätigt.
-  `0014_public_events` wurde nur in einer isolierten Testdatenbank geprüft;
+  `0012_published_content_views` angepasst. Der lokale Stand der Revisionen
+  `0013_public_rankings` und `0014_public_events` ist nicht gesondert bestätigt.
+  `0015_public_addresses` wurde nur in einer isolierten Testdatenbank geprüft;
   lokale und produktive Systeme müssen separat migriert und geprüft werden.

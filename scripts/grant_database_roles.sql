@@ -83,7 +83,16 @@ BEGIN
         RAISE EXCEPTION 'Homepage role still has direct access to events; check PUBLIC and inherited privileges';
     END IF;
 END $$;
-GRANT SELECT (id, name, vorname, email), UPDATE (unsubscribe, "updatedAt") ON verwaltung.adressen TO amc_homepage;
+REVOKE SELECT, UPDATE ON verwaltung.adressen FROM amc_homepage;
+REVOKE SELECT (id, name, vorname, email) ON verwaltung.adressen FROM amc_homepage;
+REVOKE UPDATE (unsubscribe, "updatedAt") ON verwaltung.adressen FROM amc_homepage;
+DO $$
+BEGIN
+    IF has_any_column_privilege('amc_homepage', 'verwaltung.adressen', 'SELECT')
+       OR has_any_column_privilege('amc_homepage', 'verwaltung.adressen', 'UPDATE') THEN
+        RAISE EXCEPTION 'Homepage role still has direct access to addresses; check PUBLIC and inherited privileges';
+    END IF;
+END $$;
 GRANT SELECT (id, anlassid, email), INSERT ON verwaltung.anlass_anmeldungen TO amc_homepage;
 REVOKE SELECT ON meisterschaft.jahr_freigabe, meisterschaft.clubmeister, meisterschaft.kegelmeister FROM amc_homepage;
 REVOKE SELECT (id, jahr, clubmeister, kegelmeister, "createdAt", "updatedAt")
@@ -111,6 +120,8 @@ GRANT SELECT ON website.oeffentliche_jahre, website.oeffentliche_clubmeister, we
 GRANT SELECT ON website.oeffentliche_agenda, website.anlass_fuer_anmeldung TO amc_admin, amc_homepage;
 GRANT EXECUTE ON FUNCTION website.adressen_uebersicht(date) TO amc_admin, amc_homepage;
 GRANT EXECUTE ON FUNCTION website.anlaesse_uebersicht(date, date, date) TO amc_admin, amc_homepage;
+GRANT EXECUTE ON FUNCTION website.adresse_fuer_anmeldung(text, text, text) TO amc_admin, amc_homepage;
+GRANT EXECUTE ON FUNCTION website.adressen_abmelden(text, timestamptz) TO amc_admin, amc_homepage;
 
 DO $$
 DECLARE

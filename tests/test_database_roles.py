@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.models.adressen import Adressen
 from app.models.anlaesse import Anlaesse
+from app.models.anlass_anmeldung import AnlassAnmeldung
 from app.models.bericht import Bericht
 from app.models.clubmeister import Clubmeister
 from app.models.fiscalyear import Fiscalyear
@@ -26,6 +27,7 @@ from app.routers import adressen, anlaesse, besucher, clubmeister, fiscalyear, k
 from app.schemas.anlass_anmeldung import AnmeldungPublicCreate
 from app.schemas.besucher import BesucherAktivitaet, BesucherAufruf
 from app.schemas.kontakt import KontaktPublicCreate
+from app.utils.unsubscribe import make_token
 
 
 @pytest.mark.asyncio
@@ -514,6 +516,132 @@ async def test_homepage_event_views_preserve_agenda_registration_and_counts(monk
         if event_ids:
             async with admin_sessions() as admin:
                 await admin.execute(delete(Anlaesse).where(Anlaesse.id.in_(event_ids)))
+                await admin.commit()
+        await homepage_engine.dispose()
+        await admin_engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_homepage_address_functions_match_and_unsubscribe_without_table_access(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    admin_url = os.environ.get("ROLE_TEST_ADMIN_URL")
+    homepage_url = os.environ.get("ROLE_TEST_HOMEPAGE_URL")
+    if not admin_url or not homepage_url:
+        pytest.skip("ROLE_TEST_ADMIN_URL and ROLE_TEST_HOMEPAGE_URL are not configured")
+    if any(make_url(url).database != "amc_roles_test" for url in (admin_url, homepage_url)):
+        pytest.fail("Role tests require the dedicated amc_roles_test database")
+
+    admin_engine = create_async_engine(admin_url)
+    homepage_engine = create_async_engine(homepage_url)
+    admin_sessions = async_sessionmaker(admin_engine, expire_on_commit=False)
+    homepage_sessions = async_sessionmaker(homepage_engine, expire_on_commit=False)
+    event_id = None
+    member_ids: list[int] = []
+    try:
+        async with admin_sessions() as admin:
+            now = datetime.now(UTC)
+            members = [
+                Adressen(
+                    name=name,
+                    vorname="Max",
+                    email=email,
+                    adresse="Test",
+                    plz=1000,
+                    ort="Test",
+                    createdAt=now,
+                    updatedAt=now,
+                )
+                for name, email in (
+                    ("Muster", "Max@example.com"),
+                    ("Anders", "max@example.com"),
+                    ("Andere", "other@example.com"),
+                )
+            ]
+            event = Anlaesse(datum=now.date() + timedelta(days=1), name="Anmeldung", longname="Anmeldung", status=1)
+            admin.add_all([*members, event])
+            await admin.commit()
+            member_ids = [member.id for member in members]
+            event_id = event.id
+
+        monkeypatch.setattr(public, "verify_turnstile", AsyncMock())
+        monkeypatch.setattr(public, "send_mail", AsyncMock())
+        monkeypatch.setattr(
+            public,
+            "get_config",
+            lambda: SimpleNamespace(raw={"JanineFranken": {"smtp_user": "club@example.com"}}),
+        )
+        monkeypatch.setattr("app.utils.unsubscribe._secret", lambda: "isolated-test-key")
+        request = Request({"type": "http", "method": "POST", "path": "/", "headers": []})
+        async with homepage_sessions() as db:
+            assert (
+                await db.scalar(
+                    text("SELECT website.adresse_fuer_anmeldung(:name, :vorname, :email)"),
+                    {"name": "muster", "vorname": "max", "email": "max@example.com"},
+                )
+                == member_ids[0]
+            )
+            assert (
+                await db.scalar(
+                    text("SELECT website.adresse_fuer_anmeldung(:name, :vorname, :email)"),
+                    {"name": "muster", "vorname": "wrong", "email": "max@example.com"},
+                )
+                is None
+            )
+            await public.create_anmeldung(
+                request,
+                AnmeldungPublicCreate(
+                    anlassid=event_id,
+                    name="  MuSTer  ",
+                    vorname=" MaX ",
+                    email="Max@example.com",
+                    turnstile_token="test",
+                ),
+                db,
+            )
+            await db.commit()
+            async with admin_sessions() as admin:
+                assert (
+                    await admin.scalar(select(AnlassAnmeldung.adresseid).where(AnlassAnmeldung.anlassid == event_id))
+                    == member_ids[0]
+                )
+
+            invalid = await adressen.unsubscribe_confirm("max@example.com", "invalid", db)
+            assert invalid.status_code == 400
+            missing = await adressen.unsubscribe_confirm("missing@example.com", make_token("missing@example.com"), db)
+            assert missing.status_code == 200
+            async with admin_sessions() as admin:
+                assert not any(
+                    (
+                        await admin.execute(
+                            select(Adressen.unsubscribe).where(Adressen.id.in_(member_ids)).order_by(Adressen.id)
+                        )
+                    ).scalars()
+                )
+            valid = await adressen.unsubscribe_confirm(" Max@example.com ", make_token("max@example.com"), db)
+            assert valid.status_code == 200
+            async with admin_sessions() as admin:
+                rows = (
+                    await admin.execute(
+                        select(Adressen.unsubscribe, Adressen.updatedAt)
+                        .where(Adressen.id.in_(member_ids))
+                        .order_by(Adressen.id)
+                    )
+                ).all()
+                assert [row.unsubscribe for row in rows] == [True, True, False]
+                assert rows[0].updatedAt > now and rows[1].updatedAt == rows[0].updatedAt and rows[2].updatedAt == now
+            for statement in (
+                "SELECT id, name, email FROM verwaltung.adressen",
+                'UPDATE verwaltung.adressen SET unsubscribe = true, "updatedAt" = now()',
+            ):
+                with pytest.raises(DBAPIError):
+                    await db.execute(text(statement))
+                await db.rollback()
+    finally:
+        if event_id is not None:
+            async with admin_sessions() as admin:
+                await admin.execute(delete(Anlaesse).where(Anlaesse.id == event_id))
+                await admin.execute(delete(Adressen).where(Adressen.id.in_(member_ids)))
                 await admin.commit()
         await homepage_engine.dispose()
         await admin_engine.dispose()

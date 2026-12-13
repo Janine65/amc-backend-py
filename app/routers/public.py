@@ -11,14 +11,13 @@ from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from sqlalchemy import and_, func, select, text, update
+from sqlalchemy import and_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_config
 from app.core.database import get_homepage_db
 from app.core.logging import get_logger
 from app.core.ratelimit import limiter
-from app.models.adressen import Adressen
 from app.models.anlass_anmeldung import AnlassAnmeldung
 from app.models.besucher import BesucherZaehler
 from app.models.kontakt import Kontakt
@@ -137,13 +136,8 @@ async def create_anmeldung(
 
     # Adresse automatisch verknüpfen (Name, Vorname, E-Mail)
     adresse_id = await db.scalar(
-        select(Adressen.id).where(
-            and_(
-                func.lower(Adressen.name) == body.name.strip().lower(),
-                func.lower(Adressen.vorname) == body.vorname.strip().lower(),
-                func.lower(Adressen.email) == str(body.email).lower(),
-            )
-        )
+        text("SELECT website.adresse_fuer_anmeldung(:name, :vorname, :email)"),
+        {"name": body.name.strip().lower(), "vorname": body.vorname.strip().lower(), "email": str(body.email).lower()},
     )
 
     now = datetime.now(UTC)

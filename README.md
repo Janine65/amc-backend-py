@@ -21,7 +21,9 @@ Revision `0012_published_content_views` ergänzt Sichten für veröffentlichte
 News und Berichte. Revision `0013_public_rankings` beschränkt öffentliche
 Ranglisten auf freigegebene Jahre und aktive Einträge und kürzt Nachnamen.
 Revision `0014_public_events` ergänzt eingeschränkte Sichten für Agenda und
-Anmeldung sowie eine Funktion für die Anlassübersicht.
+Anmeldung sowie eine Funktion für die Anlassübersicht. Revision
+`0015_public_addresses` begrenzt die Mitgliedszuordnung und E-Mail-Abmeldung
+auf Datenbankfunktionen.
 
 **Vor dem Start dieser Version** die Migration während eines Wartungsfensters
 mit einem geeigneten Migrationskonto ausführen. Zuerst ein Backup erstellen
@@ -42,13 +44,15 @@ Für den isolierten Test werden beide LOGIN-Rollen ohne erhöhte Rechte separat
 angelegt und die Rechte von einem geeigneten Datenbank-Owner mit
 `scripts/grant_database_roles.sql` vergeben. Die Homepage-Verbindung wird über
 `HOMEPAGE_DATABASE_URL` konfiguriert, `DATABASE_URL` verwendet die Admin-Rolle.
-Das Migrationskonto muss Lesezugriff auf die Basistabellen der neuen Sichten
-und der Adressfunktion haben. Nach Migrationen mit neuen Sichten muss das
+Das Migrationskonto muss Lesezugriff auf die Basistabellen der Sichten
+und Funktionen sowie Änderungsrechte auf Adressen für die Abmeldefunktion
+haben. Nach Migrationen mit neuen Sichten oder Funktionen muss das
 Rechte-Skript erneut ausgeführt werden. Nach `0012_published_content_views`
 entzieht es der Homepage-Rolle insbesondere den direkten Zugriff auf die
 News- und Berichttabellen; nach `0013_public_rankings` auch auf die
 Ranglisten- und Freigabetabellen; nach `0014_public_events` auch auf die
-Anlasstabelle. Ein über `PUBLIC` oder Rollenmitgliedschaften verbleibender
+Anlasstabelle und nach `0015_public_addresses` die direkten Lese- und
+Änderungsrechte auf Adressen. Ein über `PUBLIC` oder Rollenmitgliedschaften verbleibender
 direkter Zugriff führt zum Abbruch; diese Rechte müssen separat geprüft werden.
 Die separaten Ranglisten-Übersichtssichten enthalten weiterhin die
 Gesamtzahlen aller Ranglisten-Einträge pro Jahr, auch für nicht freigegebene
@@ -57,6 +61,10 @@ unabhängig vom Status. Passwörter gehören ausschließlich in die geschützte
 Umgebungskonfiguration, nicht in das SQL-Skript. Das Skript ersetzt keine
 Prüfung bestehender Mitgliedschaften und `PUBLIC`-Rechte. Zugangsdaten nur
 auf der Serverseite verwenden.
+
+Die Abmeldefunktion prüft das Token nicht selbst: Das Backend prüft es vor
+dem Funktionsaufruf. Wer direkt die Homepage-Datenbankrolle verwenden kann,
+kann die Funktion für eine bekannte E-Mail-Adresse auch ohne Token ausführen.
 
 Die öffentlichen Endpunkte `/parameter` und `/fiscalyear/getbyyear` liefern
 weiterhin alle bisherigen Felder aus. Die zugehörigen Sichten begrenzen den

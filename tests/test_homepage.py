@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 from datetime import date, timedelta
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from fastapi import Depends, FastAPI, HTTPException
@@ -121,35 +121,18 @@ async def test_public_queries_do_not_load_related_private_data() -> None:
         engine.dispose()
 
 
-async def test_unsubscribe_updates_only_matching_addresses(monkeypatch: pytest.MonkeyPatch) -> None:
-    engine = create_engine("sqlite://", execution_options={"schema_translate_map": {"verwaltung": None}})
-    try:
-        with engine.begin() as conn:
-            conn.exec_driver_sql(
-                'CREATE TABLE adressen (id INTEGER PRIMARY KEY, email TEXT, unsubscribe BOOLEAN, "updatedAt" TIMESTAMP)'
-            )
-            conn.exec_driver_sql(
-                "INSERT INTO adressen (id, email, unsubscribe) VALUES "
-                "(1, 'Max@example.com', 0), (2, 'max@example.com', 0), (3, 'other@example.com', 0)"
-            )
-        monkeypatch.setattr(adressen, "verify_token", lambda email, token: token == "valid")
-        with Session(engine) as session:
-            db = AsyncMock(spec=AsyncSession)
-            db.execute.side_effect = session.execute
-            db.commit.side_effect = session.commit
-            invalid = await adressen.unsubscribe_confirm("max@example.com", "invalid", db)
-            assert invalid.status_code == 400
-            db.execute.assert_not_awaited()
-            response = await adressen.unsubscribe_confirm("max@example.com", "valid", db)
-            assert response.status_code == 200
-            rows = (
-                session.connection()
-                .exec_driver_sql('SELECT id, unsubscribe, "updatedAt" IS NOT NULL FROM adressen ORDER BY id')
-                .all()
-            )
-            assert rows == [(1, 1, 1), (2, 1, 1), (3, 0, 0)]
-    finally:
-        engine.dispose()
+async def test_unsubscribe_requires_token_and_normalizes_email(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(adressen, "verify_token", lambda email, token: token == "valid")
+    db = AsyncMock(spec=AsyncSession)
+    db.execute.return_value = MagicMock()
+    db.execute.return_value.scalar_one.return_value = 2
+    invalid = await adressen.unsubscribe_confirm("max@example.com", "invalid", db)
+    assert invalid.status_code == 400
+    db.execute.assert_not_awaited()
+    response = await adressen.unsubscribe_confirm(" Max@example.com ", "valid", db)
+    assert response.status_code == 200
+    assert db.execute.await_args.args[1]["email"] == "max@example.com"
+    db.commit.assert_awaited_once()
 
 
 # ---------------------------------------------------------------------------
