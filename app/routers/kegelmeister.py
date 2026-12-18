@@ -146,7 +146,7 @@ async def calc_meister(
             if not anl.nachkegeln:
                 anlaesse_count += 1
             anz_erg += 1
-            if act_jahr and anz_erg > anzahl_kegel:
+            if act_jahr and (anz_erg > anzahl_kegel or len(meister_rows) < anzahl_kegel):
                 total_kegel -= int(meister.total_kegel or 0)
                 meister.streichresultat = True
                 meister.updatedAt = datetime.now(UTC)
