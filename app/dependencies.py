@@ -33,7 +33,8 @@ async def get_current_user(
 
     user_id = payload.get("userId")
     development_token = payload.get("development_login") is True and mfa_bypass_allowed()
-    if user_id is None or (payload.get("mfa") is not True and not development_token):
+    passkey_token = payload.get("passkey") is True
+    if user_id is None or (payload.get("mfa") is not True and not development_token and not passkey_token):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid token payload",
@@ -54,7 +55,7 @@ async def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
     mfa_state = await db.get(AuthMfa, user.id) if not development_token else None
-    if not development_token and (mfa_state is None or not mfa_state.secret):
+    if not development_token and not passkey_token and (mfa_state is None or not mfa_state.secret):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Two-factor authentication required",

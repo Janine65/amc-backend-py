@@ -18,6 +18,7 @@ greenlet==3.5.6
 # Auth / Security
 PyJWT[crypto]==2.15.1
 pyotp==2.12.4
+webauthn==3.1.0
 # fastapi-mail requires cryptography <51.
 cryptography==50.0.2
 # pwdlib: aktiv gepflegter Ersatz für passlib (unmaintained seit 2020).

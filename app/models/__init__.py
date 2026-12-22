@@ -12,6 +12,7 @@ from app.models.adressen import Adressen
 from app.models.anlaesse import Anlaesse
 from app.models.anlass_anmeldung import AnlassAnmeldung
 from app.models.auth_mfa import AuthMfa
+from app.models.auth_passkey import AuthPasskey, AuthPasskeyChallenge
 from app.models.base import Base
 from app.models.bericht import Bericht
 from app.models.besucher import BesucherSeite, BesucherSitzung
@@ -35,6 +36,8 @@ __all__ = [
     "Base",
     "Account",
     "AuthMfa",
+    "AuthPasskey",
+    "AuthPasskeyChallenge",
     "Adressen",
     "Anlaesse",
     "AnlassAnmeldung",

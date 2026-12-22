@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import base64
 import hmac
+import os
+import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 
@@ -10,11 +13,20 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from webauthn import (
+    generate_authentication_options,
+    generate_registration_options,
+    options_to_json,
+    verify_authentication_response,
+    verify_registration_response,
+)
+from webauthn.helpers.structs import PublicKeyCredentialDescriptor, UserVerificationRequirement
 
 from app.core.database import get_db
 from app.core.security import create_access_token, decode_access_token, mfa_bypass_allowed, verify_password
 from app.dependencies import CurrentUser, oauth2_scheme
 from app.models.auth_mfa import AuthMfa
+from app.models.auth_passkey import AuthPasskey, AuthPasskeyChallenge
 from app.models.user import User
 from app.schemas.ret_data import CookiePayload, RetDataUser
 from app.schemas.user import LoginRequest, MfaCodeRequest
@@ -38,12 +50,33 @@ class VerifiedResponse(BaseModel):
     backup_codes: list[str] | None = None
 
 
+class PasskeyChallengeRequest(BaseModel):
+    credential: dict[str, object]
+    challenge: str
+
+
 def _utc(value: datetime) -> datetime:
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
 
 def _context(user: User) -> str:
     return mfa.digest(f"{user.id}\0{user.email}\0{user.password}")
+
+
+def _b64encode(value: bytes) -> str:
+    return base64.urlsafe_b64encode(value).rstrip(b"=").decode("ascii")
+
+
+def _b64decode(value: str) -> bytes:
+    return base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
+
+
+def _passkey_config() -> tuple[str, list[str]]:
+    rp_id = os.getenv("PASSKEY_RP_ID", "").strip()
+    origins = [v.strip() for v in os.getenv("PASSKEY_ORIGIN", "").split(",") if v.strip()]
+    if not rp_id or not origins:
+        raise HTTPException(status_code=503, detail="Passkeys sind auf diesem Server nicht konfiguriert.")
+    return rp_id, origins
 
 
 def _check_lock(state: AuthMfa, now: datetime) -> None:
@@ -189,6 +222,168 @@ async def verify(
     )
 
 
+@router.post("/passkey/register/options")
+async def passkey_register_options(
+    current: CurrentUser, db: Annotated[AsyncSession, Depends(get_db)]
+) -> dict[str, object]:
+    rp_id, _ = _passkey_config()
+    challenge = secrets.token_bytes(32)
+    challenge_hash = mfa.digest(_b64encode(challenge))
+    db.add(
+        AuthPasskeyChallenge(
+            challenge_hash=challenge_hash,
+            user_id=current.id,
+            purpose="register",
+            expires=datetime.now(UTC) + timedelta(minutes=10),
+        )
+    )
+    existing = (await db.execute(select(AuthPasskey).where(AuthPasskey.user_id == current.id))).scalars().all()
+    options = generate_registration_options(
+        rp_id=rp_id,
+        rp_name="AMC",
+        user_id=str(current.id).encode(),
+        user_name=current.email,
+        user_display_name=current.name,
+        challenge=challenge,
+        exclude_credentials=[
+            PublicKeyCredentialDescriptor(id=_b64decode(item.credential_id)) for item in existing
+        ],
+    )
+    await db.flush()
+    return options_to_json_as_dict(options_to_json(options))
+
+
+def options_to_json_as_dict(value: str) -> dict[str, object]:
+    import json
+
+    return json.loads(value)
+
+
+@router.post("/passkey/register/verify")
+async def passkey_register_verify(
+    body: PasskeyChallengeRequest, current: CurrentUser, db: Annotated[AsyncSession, Depends(get_db)]
+) -> dict[str, object]:
+    rp_id, origins = _passkey_config()
+    challenge_hash = mfa.digest(body.challenge)
+    state = await db.get(AuthPasskeyChallenge, challenge_hash)
+    now = datetime.now(UTC)
+    if (
+        state is None
+        or state.user_id != current.id
+        or state.purpose != "register"
+        or state.expires.replace(tzinfo=UTC) <= now
+    ):
+        raise HTTPException(status_code=401, detail="Passkey-Anmeldung abgelaufen.")
+    challenge = _b64decode(body.challenge)
+    verified = verify_registration_response(
+        credential=body.credential,
+        expected_challenge=challenge,
+        expected_rp_id=rp_id,
+        expected_origin=origins,
+        require_user_verification=True,
+    )
+    credential_id = _b64encode(verified.credential_id)
+    now = datetime.now(UTC)
+    existing = await db.scalar(select(AuthPasskey).where(AuthPasskey.credential_id == credential_id))
+    if existing is not None:
+        raise HTTPException(status_code=409, detail="Dieser Passkey ist bereits registriert.")
+    db.add(
+        AuthPasskey(
+            user_id=current.id,
+            credential_id=credential_id,
+            public_key=_b64encode(verified.credential_public_key),
+            sign_count=verified.sign_count,
+            name="Passkey",
+            createdAt=now,
+            updatedAt=now,
+        )
+    )
+    await db.delete(state)
+    await db.flush()
+    return {"message": "Passkey erfolgreich registriert"}
+
+
+@router.post("/passkey/login/options")
+async def passkey_login_options(db: Annotated[AsyncSession, Depends(get_db)]) -> dict[str, object]:
+    rp_id, _ = _passkey_config()
+    challenge = secrets.token_bytes(32)
+    challenge_text = _b64encode(challenge)
+    db.add(
+        AuthPasskeyChallenge(
+            challenge_hash=mfa.digest(challenge_text),
+            user_id=None,
+            purpose="login",
+            expires=datetime.now(UTC) + timedelta(minutes=10),
+        )
+    )
+    options = generate_authentication_options(
+        rp_id=rp_id,
+        challenge=challenge,
+        user_verification=UserVerificationRequirement.REQUIRED,
+    )
+    await db.flush()
+    return options_to_json_as_dict(options_to_json(options))
+
+
+@router.post("/passkey/login/verify", response_model=VerifiedResponse)
+async def passkey_login_verify(
+    body: PasskeyChallengeRequest, response: Response, db: Annotated[AsyncSession, Depends(get_db)]
+) -> VerifiedResponse:
+    response.headers["Cache-Control"] = "no-store"
+    rp_id, origins = _passkey_config()
+    challenge_hash = mfa.digest(body.challenge)
+    state = await db.get(AuthPasskeyChallenge, challenge_hash)
+    now = datetime.now(UTC)
+    if state is None or state.purpose != "login" or state.expires.replace(tzinfo=UTC) <= now:
+        raise HTTPException(status_code=401, detail="Passkey-Anmeldung abgelaufen.")
+
+    credential_id = body.credential.get("id")
+    if not isinstance(credential_id, str):
+        raise HTTPException(status_code=400, detail="Ungültige Passkey-Antwort.")
+    passkey = await db.scalar(select(AuthPasskey).where(AuthPasskey.credential_id == credential_id))
+    if passkey is None:
+        raise HTTPException(status_code=401, detail="Passkey ist nicht registriert.")
+    user = await db.get(User, passkey.user_id)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Passkey ist keinem Benutzerkonto zugeordnet.")
+
+    verified = verify_authentication_response(
+        credential=body.credential,
+        expected_challenge=_b64decode(body.challenge),
+        expected_rp_id=rp_id,
+        expected_origin=origins,
+        credential_public_key=_b64decode(passkey.public_key),
+        credential_current_sign_count=passkey.sign_count,
+        require_user_verification=True,
+    )
+    passkey.sign_count = verified.new_sign_count
+    passkey.updatedAt = now
+    await db.delete(state)
+    user.last_login = now
+    await db.flush()
+    token = create_access_token({"userId": user.id, "passkey": True, "session_version": user.session_version})
+    return VerifiedResponse(
+        cookie=CookiePayload(accessToken=token),
+        data={"id": user.id, "email": user.email, "name": user.name, "role": user.role},
+    )
+
+
+@router.get("/passkeys")
+async def passkey_list(current: CurrentUser, db: Annotated[AsyncSession, Depends(get_db)]) -> list[dict[str, object]]:
+    rows = (await db.execute(select(AuthPasskey).where(AuthPasskey.user_id == current.id).order_by(AuthPasskey.createdAt))).scalars().all()
+    return [{"id": item.id, "name": item.name, "createdAt": item.createdAt} for item in rows]
+
+
+@router.delete("/passkeys/{passkey_id}")
+async def passkey_delete(passkey_id: int, current: CurrentUser, db: Annotated[AsyncSession, Depends(get_db)]) -> dict[str, bool]:
+    passkey = await db.get(AuthPasskey, passkey_id)
+    if passkey is None or passkey.user_id != current.id:
+        raise HTTPException(status_code=404, detail="Passkey nicht gefunden.")
+    await db.delete(passkey)
+    await db.flush()
+    return {"deleted": True}
+
+
 @router.post("/token")
 async def login_for_access_token() -> None:
     raise HTTPException(status_code=403, detail="Bitte über die Anmeldung mit Zwei-Faktor-Authentifizierung anmelden.")
@@ -197,7 +392,12 @@ async def login_for_access_token() -> None:
 @router.get("/refreshToken", response_model=RetDataUser)
 async def refresh_token(current: CurrentUser, original_token: Annotated[str, Depends(oauth2_scheme)]) -> RetDataUser:
     original = decode_access_token(original_token)
-    auth_claim = {"development_login": True} if original.get("development_login") is True else {"mfa": True}
+    if original.get("development_login") is True:
+        auth_claim = {"development_login": True}
+    elif original.get("passkey") is True:
+        auth_claim = {"passkey": True}
+    else:
+        auth_claim = {"mfa": True}
     token = create_access_token({"userId": current.id, "session_version": current.session_version, **auth_claim})
     return RetDataUser(
         cookie=CookiePayload(accessToken=token),
