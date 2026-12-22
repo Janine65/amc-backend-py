@@ -51,6 +51,16 @@ from app.utils.unsubscribe import make_token
             "GRANT INSERT ON website.kontakte TO amc_homepage",
             "Homepage role cannot insert into website.kontakte",
         ),
+        (
+            "REVOKE INSERT ON system.auth_passkey_challenge FROM amc_admin",
+            "GRANT INSERT ON system.auth_passkey_challenge TO amc_admin",
+            "Admin role cannot write system.auth_passkey_challenge",
+        ),
+        (
+            "REVOKE USAGE ON SEQUENCE system.auth_passkey_id_seq FROM amc_admin",
+            "GRANT USAGE ON SEQUENCE system.auth_passkey_id_seq TO amc_admin",
+            "Admin role cannot use sequence system.auth_passkey_id_seq",
+        ),
     ],
 )
 async def test_deployment_verification_rejects_incorrect_grants(
@@ -78,6 +88,64 @@ async def test_deployment_verification_rejects_incorrect_grants(
         await database_roles.run("verify")
     finally:
         await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_passkey_database_permissions() -> None:
+    admin_url = os.environ.get("ROLE_TEST_ADMIN_URL")
+    homepage_url = os.environ.get("ROLE_TEST_HOMEPAGE_URL")
+    if not admin_url or not homepage_url:
+        pytest.skip("ROLE_TEST_ADMIN_URL and ROLE_TEST_HOMEPAGE_URL are not configured")
+    if any(make_url(url).database != "amc_roles_test" for url in (admin_url, homepage_url)):
+        pytest.fail("Role tests require the dedicated amc_roles_test database")
+
+    admin_engine = create_async_engine(admin_url)
+    homepage_engine = create_async_engine(homepage_url)
+    try:
+        async with admin_engine.connect() as conn:
+            transaction = await conn.begin()
+            try:
+                user_id = await conn.scalar(
+                    text(
+                        'INSERT INTO system."user" (name, email, password, role, "createdAt", "updatedAt") '
+                        "VALUES ('Passkey test', :email, 'test', 'user', now(), now()) RETURNING id"
+                    ),
+                    {"email": f"passkey-{uuid4().hex}@example.com"},
+                )
+                passkey_id = await conn.scalar(
+                    text(
+                        'INSERT INTO system.auth_passkey (user_id, credential_id, public_key, sign_count, '
+                        '"createdAt", "updatedAt") '
+                        "VALUES (:user_id, :credential_id, 'key', 0, now(), now()) RETURNING id"
+                    ),
+                    {"user_id": user_id, "credential_id": uuid4().hex},
+                )
+                await conn.execute(
+                    text(
+                        "INSERT INTO system.auth_passkey_challenge (challenge_hash, user_id, purpose, expires) "
+                        "VALUES (:challenge, NULL, 'login', now())"
+                    ),
+                    {"challenge": uuid4().hex},
+                )
+                await conn.execute(
+                    text("UPDATE system.auth_passkey SET sign_count = 1 WHERE id = :id"), {"id": passkey_id}
+                )
+                assert await conn.scalar(
+                    text("SELECT sign_count FROM system.auth_passkey WHERE id = :id"), {"id": passkey_id}
+                ) == 1
+                await conn.execute(text("DELETE FROM system.auth_passkey WHERE id = :id"), {"id": passkey_id})
+            finally:
+                await transaction.rollback()
+
+        async with homepage_engine.connect() as conn:
+            for table in ("auth_passkey", "auth_passkey_challenge"):
+                async with conn.begin_nested() as savepoint:
+                    with pytest.raises(DBAPIError, match="permission denied"):
+                        await conn.execute(text(f"SELECT * FROM system.{table}"))
+                    await savepoint.rollback()
+    finally:
+        await admin_engine.dispose()
+        await homepage_engine.dispose()
 
 
 @pytest.mark.asyncio

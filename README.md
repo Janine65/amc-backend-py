@@ -46,7 +46,7 @@ Der Standard `DATABASE_ROLE_MODE=single` verwendet weiterhin für alle
 Endpunkte die bisherige Datenbankverbindung. `dual` trennt die DB-Zugriffe
 in die Rollen `amc_homepage` und `amc_admin`. Der Produktionsrollout mit
 separatem Migrationscontainer, Backup, Rechtevergabe und Verifikation ist im
-[Docker-README](./README.docker.md#synology-migration-von-revision-0009-auf-0018)
+[Docker-README](./README.docker.md#synology-migration-von-revision-0009-auf-0019)
 beschrieben und muss zuerst auf einer Produktionskopie geprobt werden.
 Die öffentliche Reset-Anforderung verwendet eine
 eingeschränkte Datenbankfunktion; die tokengeprüfte Bestätigung verwendet
@@ -61,7 +61,9 @@ angelegt und die Rechte von einem geeigneten Datenbank-Owner mit
 Das Migrationskonto muss Lesezugriff auf die Basistabellen der Sichten
 und Funktionen sowie Änderungsrechte auf Adressen für die Abmeldefunktion
 haben. Nach Migrationen mit neuen Sichten oder Funktionen muss das
-Rechte-Skript erneut ausgeführt werden. Nach `0012_published_content_views`
+Rechte-Skript erneut ausgeführt werden. Nach `0019_auth_passkey` ist es auch
+für die Passkey-Tabellen und deren Sequenz erforderlich.
+Nach `0012_published_content_views`
 entzieht es der Homepage-Rolle insbesondere den direkten Zugriff auf die
 News- und Berichttabellen; nach `0013_public_rankings` auch auf die
 Ranglisten- und Freigabetabellen; nach `0014_public_events` auch auf die

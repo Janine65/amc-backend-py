@@ -98,12 +98,16 @@ async def test_schema_migration_preserves_data_sequences_and_foreign_keys() -> N
                         "website": None,
                     }
                 )
-                await translated.run_sync(Base.metadata.create_all)
+                legacy_tables = [
+                    table
+                    for table in Base.metadata.sorted_tables
+                    if table.name not in ("auth_passkey", "auth_passkey_challenge")
+                ]
+                await translated.run_sync(lambda connection: Base.metadata.create_all(connection, tables=legacy_tables))
                 await conn.execution_options(schema_translate_map=None)
                 await conn.execute(text('ALTER TABLE public."user" DROP COLUMN session_version'))
                 await conn.run_sync(run_migration, trigger_revision.module, "upgrade")
                 await conn.run_sync(run_migration, extract_revision.module, "upgrade")
-                await conn.run_sync(run_migration, passkey_revision.module, "upgrade")
                 await conn.execute(
                     text(
                         "CREATE FUNCTION public.year(date) RETURNS integer LANGUAGE sql IMMUTABLE "
@@ -151,6 +155,7 @@ async def test_schema_migration_preserves_data_sequences_and_foreign_keys() -> N
                 await conn.run_sync(run_migration, events_revision.module, "upgrade")
                 await conn.run_sync(run_migration, addresses_revision.module, "upgrade")
                 await conn.run_sync(run_migration, reset_revision.module, "upgrade")
+                await conn.run_sync(run_migration, passkey_revision.module, "upgrade")
                 await conn.execute(text("INSERT INTO buchhaltung.journal (date, journalno) VALUES ('2026-01-01', 41)"))
                 async with conn.begin_nested() as failed_insert:
                     with pytest.raises(ProgrammingError, match='relation "public.journal" does not exist'):

@@ -10,9 +10,9 @@ DECLARE
 BEGIN
     IF (SELECT count(*) FROM public.alembic_version) <> 1
        OR NOT EXISTS (
-           SELECT 1 FROM public.alembic_version WHERE version_num = '0018_journal_extract_year'
+           SELECT 1 FROM public.alembic_version WHERE version_num = '0019_auth_passkey'
        ) THEN
-        RAISE EXCEPTION 'Migrate to 0018_journal_extract_year before granting runtime privileges';
+        RAISE EXCEPTION 'Migrate to 0019_auth_passkey before granting runtime privileges';
     END IF;
     FOR r IN
         SELECT rolname, rolsuper, rolcreatedb, rolcreaterole, rolbypassrls, rolcanlogin
@@ -69,6 +69,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
     buchhaltung.account, buchhaltung.budget, buchhaltung.fiscalyear, buchhaltung.journal,
     buchhaltung.journal_receipt, buchhaltung.receipt, buchhaltung.kegelkasse,
     system."user", system.sessions, system.auth_mfa, system.parameter, system.password_reset,
+    system.auth_passkey, system.auth_passkey_challenge,
     website.news, website.berichte, website.kontakte, website.besucher_zaehler,
     website.besucher_sitzung, website.besucher_seite
 TO amc_admin;

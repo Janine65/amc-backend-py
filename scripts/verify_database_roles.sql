@@ -8,9 +8,12 @@ DECLARE
 BEGIN
     IF (SELECT count(*) FROM public.alembic_version) <> 1
        OR NOT EXISTS (
-           SELECT 1 FROM public.alembic_version WHERE version_num = '0018_journal_extract_year'
+           SELECT 1 FROM public.alembic_version WHERE version_num = '0019_auth_passkey'
        ) THEN
-        RAISE EXCEPTION 'Expected Alembic revision 0018_journal_extract_year';
+        RAISE EXCEPTION 'Expected Alembic revision 0019_auth_passkey';
+    END IF;
+    IF to_regclass('system.auth_passkey') IS NULL OR to_regclass('system.auth_passkey_challenge') IS NULL THEN
+        RAISE EXCEPTION 'Passkey tables are missing';
     END IF;
     IF (SELECT count(*) FROM pg_roles WHERE rolname IN ('amc_admin', 'amc_homepage')) <> 2 THEN
         RAISE EXCEPTION 'Both runtime roles must exist';

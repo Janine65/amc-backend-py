@@ -29,7 +29,7 @@ Health-Endpoint: `GET http://localhost:3001/health` – Swagger-UI unter `/api`.
 Das Image läuft als UID/GID `10001`. Eingebundene Verzeichnisse für Dokumente,
 Uploads, Exporte und Logs müssen für diese UID schreibbar sein.
 
-## Synology: Migration von Revision 0009 auf 0018
+## Synology: Migration von Revision 0009 auf 0019
 
 Der Backend-Start fuehrt **keine Migrationen** mehr aus. Im Synology-Compose
 gibt es dafuer den Dienst `amc-migration` im manuell aktivierten Profil
@@ -45,7 +45,7 @@ keine Ports oder Anwendungsvolumes und wird nach jedem Aufruf entfernt.
   diese Kopie zugreifen: Ihr Bereinigungsjob kann Besucherdaten loeschen.
 - Backend-, Verwaltungs-Frontend- und Homepage-Images gemeinsam bauen und
   veroeffentlichen. Das Backend-Image muss die Revisionen bis
-  `0018_journal_extract_year` und die Dateien unter `scripts/` enthalten.
+  `0019_auth_passkey` und die Dateien unter `scripts/` enthalten.
 - Bisherige Image-IDs aller drei laufenden Container, Compose-Konfiguration
   und Alembic-Stand fuer den Rueckfall festhalten. Alte Images nicht entfernen.
   Fuer den Rollout feste Release-Tags/Digests bevorzugen; bei `latest` zwischen
@@ -139,7 +139,7 @@ docker compose --profile migration run --rm --no-deps amc-migration \
 docker compose --profile migration run --rm --no-deps amc-migration alembic current
 ```
 
-Erwarteter Endstand: `0018_journal_extract_year (head)`.
+Erwarteter Endstand: `0019_auth_passkey (head)`.
 Die Migration verschiebt die Tabellen und korrigiert die Journaltrigger;
 `public.alembic_version` und die vorhandenen Triggerfunktionen bleiben in
 `public`. **Kein `alembic stamp head` verwenden.**
@@ -149,6 +149,10 @@ als zusammenhaengende Transaktion aus und kann erneut aufgerufen werden.
 Es legt weder Rollen noch Passwoerter an. Fuer neue Objekte werden keine
 pauschalen Default-Rechte vergeben; nach kuenftigen Migrationen ist die
 Rechtevergabe erneut zu pruefen und gegebenenfalls anzupassen.
+Auch wenn die Datenbank bereits auf `0019_auth_passkey` steht, muessen nach
+dem Update des Backend-Images die beiden Befehle `grant` und `verify` oben
+erneut mit dem Migrationskonto ausgefuehrt werden. Dadurch erhaelt `amc_admin`
+Zugriff auf die Passkey-Tabellen und deren Sequenz; `amc_homepage` nicht.
 
 `verify` fuehrt [verify_database_roles.sql](./scripts/verify_database_roles.sql)
 in einer Read-only-Transaktion aus. Es kontrolliert den Versionsstand,
