@@ -24,7 +24,7 @@ async def test_offline_migration_accepts_url_encoded_password() -> None:
         "-m",
         "alembic",
         "upgrade",
-        "0009_auth_mfa:0018_journal_extract_year",
+        "0009_auth_mfa:head",
         "--sql",
         cwd=Path(__file__).resolve().parent.parent,
         env={
@@ -36,7 +36,7 @@ async def test_offline_migration_accepts_url_encoded_password() -> None:
     )
     stdout, stderr = await process.communicate()
     assert process.returncode == 0, stderr.decode()
-    assert b"0018_journal_extract_year" in stdout
+    assert b"0019_auth_passkey" in stdout
 
 
 @pytest.mark.asyncio
@@ -68,6 +68,8 @@ async def test_schema_migration_preserves_data_sequences_and_foreign_keys() -> N
     assert trigger_revision is not None
     extract_revision = script.get_revision("0018_journal_extract_year")
     assert extract_revision is not None
+    passkey_revision = script.get_revision("0019_auth_passkey")
+    assert passkey_revision is not None
 
     def run_migration(conn: Connection, module: object, operation: str) -> None:
         with Operations.context(MigrationContext.configure(conn)):
@@ -101,6 +103,7 @@ async def test_schema_migration_preserves_data_sequences_and_foreign_keys() -> N
                 await conn.execute(text('ALTER TABLE public."user" DROP COLUMN session_version'))
                 await conn.run_sync(run_migration, trigger_revision.module, "upgrade")
                 await conn.run_sync(run_migration, extract_revision.module, "upgrade")
+                await conn.run_sync(run_migration, passkey_revision.module, "upgrade")
                 await conn.execute(
                     text(
                         "CREATE FUNCTION public.year(date) RETURNS integer LANGUAGE sql IMMUTABLE "
